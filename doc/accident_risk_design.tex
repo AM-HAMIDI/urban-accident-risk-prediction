@@ -1,0 +1,279 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[left=1.9cm,right=1.9cm,top=1.7cm,bottom=1.8cm]{geometry}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{amsmath}
+\usepackage{float}
+\usepackage{multicol}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,calc}
+\usepackage[colorlinks=true,linkcolor=accent,urlcolor=accent,citecolor=accent]{hyperref}
+
+\definecolor{accent}{HTML}{1F5FA8}
+\definecolor{soft}{HTML}{EAF1FA}
+\definecolor{ink}{HTML}{222222}
+\definecolor{muted}{HTML}{5A5A5A}
+
+\titleformat{\section}{\large\bfseries\color{accent}}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries\color{ink}}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{1.1ex}{0.6ex}
+\titlespacing*{\subsection}{0pt}{0.9ex}{0.4ex}
+\setlist{itemsep=1pt,topsep=2pt,parsep=0pt,leftmargin=1.4em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.35em}
+\renewcommand{\arraystretch}{1.18}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\begin{document}
+
+%-------------------------------------------------------------- Title
+\begin{center}
+{\LARGE\bfseries Intelligent Urban Accident Risk Prediction}\\[0.4em]
+{\large Design Document: Method, Data, Models, Testing and Dashboard}\\[0.5em]
+{\color{muted} Reference implementation on Chicago (22 police districts), designed for transfer to Tehran's 22 districts}\\[0.3em]
+{\color{muted}\small November 2026}
+\end{center}
+\vspace{-0.4em}
+
+%-------------------------------------------------------------- 1
+\section{Data availability and choice of reference city}
+
+Tehran's accident records are held by the Tehran Traffic Police and are not openly published; published Tehran studies obtained them through institutional access \cite{moradi2020}. A risk model cannot be trained or validated without these records, so we build and evaluate the complete system on a \textbf{reference city with open, accurate, district-level data}, and keep the pipeline city-agnostic so Tehran can be plugged in when its data becomes available.
+
+We selected \textbf{Chicago}, for four reasons:
+\begin{enumerate}
+  \item \textbf{Same spatial structure.} Chicago is divided into \textbf{22 police districts} \cite{chi_districts}, the same number of units as Tehran's 22 municipal districts, so the dashboard map, graph size and model complexity match the target case.
+  \item \textbf{Open crash records at record level.} The city publishes every police-reported crash with time, coordinates, police beat, weather, lighting and posted speed limit, updated daily; records are citywide from September 2017 \cite{chi_crashes}. Chicago records on the order of 100{,}000 crashes per year \cite{idot2021}, about 0.5 crashes per district-hour, enough to train deep models.
+  \item \textbf{Real traffic measurements.} The Chicago Traffic Tracker publishes historical speeds every 10 minutes for 29 traffic regions and over 1{,}000 arterial segments, estimated from bus GPS traces \cite{chi_tracker}. Real traffic data is rarely open, and the project brief lists it as an input.
+  \item \textbf{Established research benchmark.} Chicago is one of the two standard cities in traffic-accident-risk forecasting (GSNet \cite{gsnet}, MG-STNET \cite{mgstnet}, MLA-STNet \cite{mlastnet}), so our results can be compared with published work.
+\end{enumerate}
+
+\textbf{Study period:} March 2018 -- December 2025, the window where crash records and Traffic Tracker data overlap. \textbf{Known limitation:} the crash table excludes crashes where the police department is not the responding agency, mainly on interstate highways \cite{chi_crashes}; the study therefore covers city streets, which matches a municipal-district risk map.
+
+%-------------------------------------------------------------- 2
+\section{Databases and their use in the literature}
+
+Each source below is open and has been used in published or documented work on the same data.
+
+\begin{table}[H]
+\footnotesize
+\begin{tabularx}{\textwidth}{P{2.6cm} L P{3.6cm} P{3.5cm}}
+\toprule
+\textbf{Data group} & \textbf{Database (publisher)} & \textbf{Fields we use} & \textbf{Used in} \\
+\midrule
+Accidents & Traffic Crashes -- Crashes, City of Chicago Data Portal \cite{chi_crashes} & crash time, lat/lon, beat, severity, weather, lighting, speed limit & GSNet \cite{gsnet}, MG-STNET \cite{mgstnet} (Chicago benchmark); CMuST code \cite{cmust} \\
+District boundaries & Boundaries -- Police Districts and Police Beats \cite{chi_districts} & 22 district polygons, beat-to-district key & crash--beat--district join \cite{lenehan2023} \\
+Road network & OpenStreetMap via OSMnx \cite{osmnx} & road class, length, lanes, speed, intersections & OSMnx \cite{osmnx}; road-network features in Hetero-ConvLSTM \cite{hetero} \\
+Traffic speed & Chicago Traffic Tracker, historical congestion by region and segment \cite{chi_tracker} & speed, bus count, region, 10-min time stamp & Chicago congestion study \cite{congestion2022} \\
+Traffic demand & Taxi Trips, City of Chicago \cite{chi_taxi} & pick-ups/drop-offs per district-hour & CMuST Chicago dataset \cite{cmust}; GSNet Chicago data \cite{gsnet} \\
+Weather & Open-Meteo Historical API, ERA5/ERA5-Land, hourly \cite{openmeteo} & temperature, precipitation, snow, wind, weather code & US-Accidents \cite{usacc}; precipitation--crash link \cite{eisenberg2004} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%-------------------------------------------------------------- 3
+\section{System architecture and methodology}
+
+The system is one pipeline: five open sources are cleaned and aligned into a single \textbf{district $\times$ hour} dataset; every model is tested on it through one common harness; the selected model is served by a REST API to the dashboard.
+
+\begin{center}
+\begin{tikzpicture}[
+  font=\small,
+  box/.style={draw=black!45, rounded corners=3pt, align=center, inner sep=4pt, line width=0.6pt},
+  src/.style={box, text width=2.5cm, minimum height=1.0cm},
+  wide/.style={box, text width=15.1cm, minimum height=0.8cm},
+  mdl/.style={box, text width=4.45cm, minimum height=0.95cm},
+  key/.style={box, draw=accent, fill=soft, line width=1pt},
+  arr/.style={-{Stealth[length=2.2mm]}, draw=black!55, line width=0.6pt}
+]
+\node[src] (s1) at (0,0) {\textbf{Crashes}\\{\footnotesize Chicago portal}};
+\node[src, right=0.45cm of s1] (s2) {\textbf{22 districts}\\{\footnotesize polygons + beats}};
+\node[src, right=0.45cm of s2] (s3) {\textbf{Road network}\\{\footnotesize OSMnx}};
+\node[src, right=0.45cm of s3] (s4) {\textbf{Traffic}\\{\footnotesize Tracker + taxi}};
+\node[src, right=0.45cm of s4] (s5) {\textbf{Weather}\\{\footnotesize ERA5, hourly}};
+\node[wide, below=0.55cm of s3] (c) {\textbf{1\; Ingest and clean} \;{\footnotesize\color{muted} duplicates, invalid coordinates, time zone, severity labels, gap filling + flags}};
+\node[wide, below=0.4cm of c] (a) {\textbf{2\; Align and build features} \;{\footnotesize\color{muted} district join, road matching, district $\times$ hour bins, lags, neighbours}};
+\node[wide, below=0.4cm of a] (d) {\textbf{Dataset:} one row per district-hour \;{\footnotesize\color{muted} Parquet, versioned, chronological split}};
+\node[mdl, below=1.25cm of d] (m2) {\textbf{Advanced 1}\\{\footnotesize LSTM}};
+\node[mdl, left=0.45cm of m2] (m1) {\textbf{Baseline}\\{\footnotesize LR floor + XGBoost}};
+\node[mdl, right=0.45cm of m2] (m3) {\textbf{Advanced 2}\\{\footnotesize T-GCN or STGCN}};
+\node[box, fit=(m1)(m2)(m3), inner xsep=6pt, inner ysep=6pt, yshift=7pt, minimum height=1.75cm] (h) {};
+\node[anchor=north west, font=\small\bfseries, inner sep=3pt] at ([xshift=2pt,yshift=-1pt]h.north west) {3\; Test harness: adapters + one evaluator, logged in MLflow};
+\node[key, below=0.45cm of h, text width=15.1cm, minimum height=0.8cm] (sel) {\textbf{4\; Model selection} \;{\footnotesize best test PR-AUC; simpler model wins if the gap is below 0.02}};
+\node[box, below=0.45cm of sel.south west, anchor=north west, text width=5.8cm, minimum height=0.95cm] (api) {\textbf{FastAPI REST API}\\{\footnotesize /predict, /risk-map, /ranking}};
+\node[box, below=0.45cm of sel.south east, anchor=north east, text width=5.8cm, minimum height=0.95cm] (dash) {\textbf{Streamlit dashboard}\\{\footnotesize 22-district map, ranking, trends}};
+\foreach \s in {s1,s2,s3,s4,s5} \draw[arr] (\s.south) -- (\s.south |- c.north);
+\draw[arr] (c) -- (a); \draw[arr] (a) -- (d); \draw[arr] (d) -- (h); \draw[arr] (h) -- (sel);
+\draw[arr] (sel.south -| api.north) -- (api.north);
+\draw[arr] (sel.south -| dash.north) -- (dash.north);
+\draw[arr] (api) -- node[above, font=\footnotesize, color=muted]{HTTP / JSON} (dash);
+\end{tikzpicture}
+\end{center}
+
+\textbf{Cleaning.} Remove duplicates and coordinates outside the city polygon; convert all times to America/Chicago; standardise severity into \emph{any crash} and \emph{injury crash}; fill weather gaps by time interpolation ($\le$3\,h), traffic gaps by same-hour/same-weekday medians, keeping a binary \texttt{was\_imputed} flag.
+
+\textbf{Alignment.} Crashes are assigned to districts by point-in-polygon (beat code as a cross-check) and snapped to the nearest road segment. Traffic Tracker regions are mapped to districts by area-weighted overlap; taxi trips are counted per district-hour; ERA5 weather is taken from the grid cell over each district centroid.
+
+\textbf{Features per district-hour:} calendar (hour, weekday, holiday, rush hour, month); history (crash counts at lags 1\,h, 24\,h, 168\,h, 7-day mean, neighbouring districts' 24\,h count); road network (km by road class, intersection density); traffic (mean speed, speed drop vs.\ typical, taxi volume); weather (temperature, precipitation, snow, wind, weather code).
+
+\textbf{Target and Risk Score.} $y_{d,t}^{(h)} = 1$ if at least one crash occurs in district $d$ during $(t, t+h]$, for horizons $h \in \{1, 3, 24\}$ hours; a second target uses injury crashes only. Each model outputs $\hat p = P(y=1)$, which is the Risk Score. Four risk levels (Low, Medium, High, Critical) are cut at fixed quantiles of $\hat p$ on the validation period (e.g.\ top 10\% Critical, next 20\% High, next 30\% Medium) and then frozen, so a level means the same thing at every time step. The grid is $22 \times {\sim}68{,}000$ hours $\approx 1.5$M rows.
+
+%-------------------------------------------------------------- 4
+\section{Models}
+
+\subsection{Candidates in brief}
+\begin{itemize}
+  \item \textbf{Logistic Regression} -- one weighted linear score; fully explainable, but cannot learn interactions such as rain \emph{and} rush hour \emph{and} high speed unless we build them by hand. Used as a sanity floor.
+  \item \textbf{Random Forest} -- many trees vote; learns interactions, but its probabilities are poorly calibrated and it is usually weaker than boosting on large tables.
+  \item \textbf{XGBoost} \cite{xgboost} -- trees added one at a time, each correcting the previous errors; typically the strongest model on tabular data, handles missing values and class imbalance, and is explained per prediction with SHAP \cite{shap}. It sees time and space only through the lag and neighbour features we give it.
+  \item \textbf{LSTM} \cite{lstm} -- recurrent network that reads the last $k$ hours of a district as a sequence and learns daily/weekly cycles and after-effects (e.g.\ of snow) by itself; treats districts independently, so it ignores spill-over between neighbours.
+  \item \textbf{GCN} \cite{gcn} -- each district is a graph node linked to districts it borders and learns from its neighbours; captures space but has no memory of time, so it is used only as a building block.
+  \item \textbf{T-GCN} \cite{tgcn} -- GCN for space plus a GRU for time; \textbf{STGCN} \cite{stgcn} -- graph convolution plus gated temporal convolution, fully convolutional. Both learn space and time jointly, which is the design family behind current accident-risk models \cite{hetero,gsnet}, at the cost of more data and tuning.
+\end{itemize}
+
+\subsection{Comparison and choice}
+\begin{table}[H]
+\small
+\begin{tabularx}{\textwidth}{P{3.3cm} P{1.5cm} P{1.5cm} P{1.7cm} P{1.9cm} P{1.6cm} L}
+\toprule
+\textbf{Model} & \textbf{Time} & \textbf{Space} & \textbf{Data need} & \textbf{Explainable} & \textbf{Effort} & \textbf{Role} \\
+\midrule
+Logistic Regression & features & features & low & high & very low & floor \\
+Random Forest & features & features & low--med. & medium & low & optional \\
+\textbf{XGBoost} & features & features & medium & high (SHAP) & low & \textbf{baseline} \\
+\textbf{LSTM} & learned & no & med.--high & low & medium & \textbf{advanced 1} \\
+GCN & no & learned & medium & low & medium & building block \\
+\textbf{T-GCN} & learned & learned & high & low & medium & \textbf{advanced 2} \\
+STGCN & learned & learned & high & low & high & alternative to T-GCN \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{XGBoost as baseline} because it is the hardest baseline to beat on tabular data; a weak baseline would make the deep models look better than they are.
+  \item \textbf{LSTM} tests whether learning \emph{temporal} patterns automatically adds value beyond hand-made lag features.
+  \item \textbf{T-GCN} tests whether learning \emph{spatial} spill-over between bordering districts adds further value. A plain GCN is not a final candidate because it has no notion of time, which a dynamic map needs.
+  \item \textbf{T-GCN over STGCN.} Both reach similar accuracy on traffic benchmarks \cite{tgcn,stgcn}. T-GCN has fewer hyperparameters and a maintained PyTorch layer in PyTorch Geometric Temporal \cite{pygt}, so it is easier to implement and tune; STGCN trains faster on long sequences. With 22 nodes speed is not a constraint, so T-GCN is primary and STGCN is tested with the same harness for confirmation.
+  \item \textbf{Expected outcome.} With only 22 nodes and strong lag features, XGBoost may be close to the deep models. If the best deep model beats XGBoost by less than 0.02 PR-AUC, \textbf{XGBoost is selected}: it trains in minutes on a CPU, predicts in milliseconds and gives per-district explanations for the dashboard. This rule is fixed before testing.
+\end{itemize}
+
+%-------------------------------------------------------------- 5
+\section{Model tests}
+
+We do not re-implement published models from scratch. Each model is taken from its \textbf{reference implementation} and connected to our data through a thin \textbf{adapter} that converts our Parquet dataset into the input format the original code expects and converts its output back to a probability per district and window. Sources and adapters are listed in the table after the protocol.
+
+
+
+\textbf{Test protocol} (identical for every model):
+\begin{enumerate}
+  \item \textbf{Code check:} run each repository on its own published dataset and confirm it reproduces roughly the reported numbers, so later failures are attributed to our data, not to broken code.
+  \item \textbf{Main test:} train on our dataset with the same chronological split (train Mar 2018 -- Dec 2023, validation 2024, test 2025), the same features and a gap of $h$ hours between periods; scalers and imputers are fitted on training data only. Rolling-origin re-training over 3 folds checks stability across years.
+  \item \textbf{Horizons and targets:} 1\,h, 3\,h and 24\,h; any crash and injury crash.
+  \item \textbf{Ablation:} remove one feature group at a time (weather, traffic, calendar, neighbours) to measure what each factor contributes.
+  \item \textbf{Error analysis:} Precision/Recall by district, hour of day, weekday/weekend and weather condition, to show where and when each model fails.
+  \item \textbf{Cost:} training time, prediction latency and adapter size, used as the tie-breaker.
+\end{enumerate}
+
+\begin{table}[H]
+\small
+\begin{tabularx}{\textwidth}{P{2.4cm} P{5.2cm} L}
+\toprule
+\textbf{Model} & \textbf{Source implementation} & \textbf{Interface we write} \\
+\midrule
+LR, Random Forest & scikit-learn \cite{sklearn} & feature table $\to$ \texttt{fit/predict\_proba} \\
+XGBoost & official \texttt{xgboost} library \cite{xgboost} & same table; \texttt{scale\_pos\_weight}; SHAP export \\
+LSTM & PyTorch \texttt{nn.LSTM} \cite{lstm} & sliding windows $[k \times F]$ per district \\
+T-GCN & original code \href{https://github.com/lehaifeng/T-GCN}{lehaifeng/T-GCN} \cite{tgcn}; PyTorch layer \texttt{TGCN} in PyG Temporal \cite{pygt} & tensor $[T \times 22 \times F]$ + $22 \times 22$ adjacency from shared borders; sigmoid output head \\
+STGCN & original code \href{https://github.com/VeritasYin/STGCN_IJCAI-18}{VeritasYin/STGCN\_IJCAI-18}; PyTorch port \href{https://github.com/hazdzz/STGCN}{hazdzz/STGCN}; \texttt{STConv} in PyG Temporal \cite{stgcn,pygt} & same tensor and adjacency; its V/W matrix files generated by the adapter \\
+GSNet (reference only) & \href{https://github.com/wanhuaiyu/GSNet}{wanhuaiyu/GSNet}, ships a Chicago configuration \cite{gsnet} & run on its own Chicago benchmark to place our results next to a published accident-risk model \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Metrics.} Positives are imbalanced, so \textbf{PR-AUC} is the primary metric; Precision, Recall and F1 are reported at the selected threshold, with ROC-AUC and Brier score for calibration:
+\[
+\text{Precision}=\frac{TP}{TP+FP},\qquad \text{Recall}=\frac{TP}{TP+FN},\qquad F_1=\frac{2\,\text{Precision}\cdot\text{Recall}}{\text{Precision}+\text{Recall}}.
+\]
+Outputs: PR curves of all models on one plot, a confusion matrix of the four risk levels, a per-district error map, SHAP/permutation importance and the 22-district risk map for sample windows.
+
+%-------------------------------------------------------------- 6
+\section{Software, REST API and dashboard}
+
+\begin{table}[H]
+\small
+\begin{tabularx}{\textwidth}{P{3.2cm} L}
+\toprule
+\textbf{Layer} & \textbf{Tools} \\
+\midrule
+Data and GIS & pandas, GeoPandas, Shapely, OSMnx, NetworkX, libpysal (district adjacency), DuckDB, Parquet; Socrata API for portal downloads \\
+Machine learning & scikit-learn, XGBoost, imbalanced-learn, SHAP \\
+Deep learning & PyTorch, PyTorch Geometric, PyTorch Geometric Temporal \\
+Experiments & MLflow (runs, metrics, model registry), Optuna (tuning) \\
+Serving & FastAPI, Pydantic, Uvicorn \\
+Dashboard & Streamlit, Folium (streamlit-folium), Plotly \\
+Packaging & Git, Docker, docker-compose \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+{\sloppy\textbf{REST API.} \texttt{POST /predict} (district, start time, horizon $\to$ Risk Score, level); \texttt{GET /risk-map} (GeoJSON of 22 districts with score and level); \texttt{GET /ranking} (districts sorted by risk); \texttt{GET /district/\{id\}/trend} (history and forecast); \texttt{GET /health} (model version).\par}
+
+\textbf{Dashboard.} A sidebar selects date, time and horizon; the main panel is a choropleth of the 22 districts coloured from Low (green) to Critical (red); a ranking table lists the riskiest districts; clicking a district shows its risk trend, current weather and traffic inputs and the top SHAP reasons.
+
+\textbf{Clean pipeline.} Training writes the selected model, its feature list and frozen thresholds to the MLflow registry. FastAPI loads the production version at start-up and builds features for a requested window with the \textbf{same Python feature module used in training}, which prevents train/serve mismatch. Streamlit talks to the model only through the API, so a model can be replaced without touching the dashboard. One \texttt{docker-compose up} starts API and dashboard.
+
+\textbf{Hardware.} No special hardware is needed. About 1.5M rows fit in memory on a normal laptop (multi-core CPU, 16\,GB RAM), which runs data processing, XGBoost, the API and the dashboard. A GPU only shortens LSTM/T-GCN tuning; free Colab or Kaggle GPUs are sufficient.
+
+%-------------------------------------------------------------- 7
+\section{Transfer to Tehran and deliverables}
+
+All city-specific parts are isolated in one configuration file: boundary polygons, data loaders, time zone and weather coordinates. Moving to Tehran means replacing the Chicago polygons with the 22 Tehran districts, downloading Tehran's OSM network and ERA5 weather, writing one loader for Tehran accident records when access is granted, and retraining; the feature code, test harness, API and dashboard stay unchanged.
+
+\textbf{Deliverables:} processed Chicago dataset, risk prediction model, dynamic 22-district risk map, REST API, dashboard, evaluation charts and a model-comparison report.
+
+%-------------------------------------------------------------- References
+\begingroup
+\footnotesize
+\setlength{\itemsep}{0pt}
+\renewcommand{\refname}{\large\color{accent}References}
+\begin{multicols}{2}\begin{thebibliography}{99}
+\setlength{\itemsep}{0pt}\raggedright
+\bibitem{chi_crashes} City of Chicago, \emph{Traffic Crashes -- Crashes}, Chicago Data Portal. \url{https://data.cityofchicago.org/d/85ca-t3if}
+\bibitem{chi_districts} City of Chicago, \emph{Boundaries -- Police Districts (current)} and \emph{Police Beats}, Chicago Data Portal. \url{https://data.cityofchicago.org/d/fthy-xz3r}
+\bibitem{chi_tracker} City of Chicago, \emph{Chicago Traffic Tracker -- Historical Congestion Estimates by Region (2018--current)} and \emph{by Segment}. \url{https://data.cityofchicago.org/d/kf7e-cur8}, \url{https://data.cityofchicago.org/d/sxs8-h27x}
+\bibitem{chi_taxi} City of Chicago, \emph{Taxi Trips (2013--2023)}. \url{https://data.cityofchicago.org/d/wrvz-psew}
+\bibitem{openmeteo} Open-Meteo, \emph{Historical Weather API} (ERA5, ERA5-Land). \url{https://open-meteo.com/en/docs/historical-weather-api}
+\bibitem{idot2021} Illinois Department of Transportation, \emph{City Summary Crash Report: Chicago 2021}.
+\bibitem{moradi2020} A.~Moradi et al., Geographical distribution of at-fault drivers involved in fatal traffic collisions in Tehran, Iran, \emph{Epidemiology and Health} 42:e2020002, 2020.
+\bibitem{gsnet} B.~Wang, Y.~Lin, S.~Guo, H.~Wan, GSNet: Learning spatial-temporal correlations from geographical and semantic aspects for traffic accident risk forecasting, \emph{AAAI}, pp.~4402--4409, 2021. Code: \url{https://github.com/wanhuaiyu/GSNet}
+\bibitem{mgstnet} G.~Zou et al., Multi-graph spatio-temporal network for traffic accident risk forecasting, \emph{Pattern Recognition} 172:112784, 2025.
+\bibitem{mlastnet} MLA-STNet: Toward an integrated cross-urban accident prevention system, arXiv:2601.05521, 2026.
+\bibitem{cmust} Get Rid of Isolation: A Continuous Multi-task Spatio-Temporal Learning Framework (CMuST), code and data sources: \url{https://github.com/DI-USTCSZ/CMuST}
+\bibitem{hetero} Z.~Yuan, X.~Zhou, T.~Yang, Hetero-ConvLSTM: A deep learning approach to traffic accident prediction on heterogeneous spatio-temporal data, \emph{KDD}, pp.~984--992, 2018.
+\bibitem{osmnx} G.~Boeing, OSMnx: New methods for acquiring, constructing, analyzing, and visualizing complex street networks, \emph{Computers, Environment and Urban Systems} 65:126--139, 2017.
+\bibitem{congestion2022} The short-term impact of congestion taxes on ridesourcing demand and traffic congestion: Evidence from Chicago, arXiv:2207.01793, 2022.
+\bibitem{lenehan2023} J.~Lenehan, Data-driven dispatch: using supervised learning to predict service callouts to Chicago car collisions, \emph{Towards Data Science}, 2023.
+\bibitem{usacc} S.~Moosavi, M.~H.~Samavatian, S.~Parthasarathy, R.~Ramnath, A countrywide traffic accident dataset, arXiv:1906.05409, 2019.
+\bibitem{eisenberg2004} D.~Eisenberg, The mixed effects of precipitation on traffic crashes, \emph{Accident Analysis \& Prevention} 36(4):637--647, 2004.
+\bibitem{xgboost} T.~Chen, C.~Guestrin, XGBoost: A scalable tree boosting system, \emph{KDD}, 2016.
+\bibitem{shap} S.~M.~Lundberg, S.-I.~Lee, A unified approach to interpreting model predictions, \emph{NeurIPS}, 2017.
+\bibitem{lstm} S.~Hochreiter, J.~Schmidhuber, Long short-term memory, \emph{Neural Computation} 9(8):1735--1780, 1997.
+\bibitem{gcn} T.~N.~Kipf, M.~Welling, Semi-supervised classification with graph convolutional networks, \emph{ICLR}, 2017.
+\bibitem{tgcn} L.~Zhao et al., T-GCN: A temporal graph convolutional network for traffic prediction, \emph{IEEE Trans.\ Intelligent Transportation Systems} 21(9):3848--3858, 2020.
+\bibitem{stgcn} B.~Yu, H.~Yin, Z.~Zhu, Spatio-temporal graph convolutional networks: A deep learning framework for traffic forecasting, \emph{IJCAI}, pp.~3634--3640, 2018.
+\bibitem{pygt} B.~Rozemberczki et al., PyTorch Geometric Temporal: Spatiotemporal signal processing with neural machine learning models, \emph{CIKM}, 2021.
+\bibitem{sklearn} F.~Pedregosa et al., Scikit-learn: Machine learning in Python, \emph{JMLR} 12:2825--2830, 2011.
+\end{thebibliography}\end{multicols}
+\endgroup
+
+\end{document}
