@@ -1,0 +1,134 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Dataset Report</title>
+<style>
+:root{--bg:#fff;--fg:#191919;--muted:#666;--line:#e6e6e6;--accent:#257de0}
+@media (prefers-color-scheme:dark){:root{--bg:#191919;--fg:#efefef;--muted:#9c9c9c;--line:#333;--accent:#338ced}
+img{background:#fff;border-radius:6px}}
+body{background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif;max-width:1100px;margin:0 auto;padding:16px}
+h1{font-size:22px} h2{font-size:17px;margin-top:28px;border-bottom:1px solid var(--line);padding-bottom:4px}
+table{border-collapse:collapse;width:100%;font-size:12.5px;margin:6px 0 12px}
+td,th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
+td.n{text-align:right;font-variant-numeric:tabular-nums} .muted{color:var(--muted)}
+img{max-width:100%;height:auto;margin:8px 0} .warn{color:#b5462b}
+.scroll{overflow-x:auto}
+</style></head><body>
+<h1>Dataset report</h1><p class="muted">Generated 2026-11-26T23:24:33+00:00 &middot; clean versions from <code>dataset/clean/manifest.json</code></p>
+<h2>Versions</h2><div class="scroll"><table><tr><th>Source</th><th>Version</th><th>Upstream version</th><th>Fetched</th><th>Files (rows)</th></tr>
+<tr><td>boundaries</td><td class='n'>v1</td><td>2025-04-22T23:06:37+00:00</td><td>2026-11-26T21:07:30+00:00</td><td>districts.parquet (22)<br>district_adjacency.parquet (90)<br>beats.parquet (274)<br>community_areas.parquet (77)</td></tr>
+<tr><td>crashes</td><td class='n'>v1</td><td>2026-11-04T00:00:00+00:00</td><td>2026-11-26T21:07:39+00:00</td><td>crashes.parquet (1,010,730)</td></tr>
+<tr><td>weather</td><td class='n'>v1</td><td>2026-11-21</td><td>2026-11-26T21:13:09+00:00</td><td>weather_district_hour.parquet (1,683,132)</td></tr>
+<tr><td>roads</td><td class='n'>v1</td><td>2026-11-26T21:08:57+00:00</td><td>2026-11-26T21:13:15+00:00</td><td>roads_edges.parquet (79,614)<br>roads_nodes.parquet (30,463)</td></tr>
+<tr><td>traffic</td><td class='n'>v1</td><td>2026-08-06T15:09:16+00:00</td><td>2026-11-26T22:42:07+00:00</td><td>traffic_region_hour.parquet (2,069,498)<br>traffic_regions.parquet (29)</td></tr>
+<tr><td>taxi</td><td class='n'>v1</td><td>2026-11-12T20:57:54+00:00</td><td>2026-11-26T23:24:05+00:00</td><td>taxi_area_hour.parquet (5,852,616)</td></tr>
+</table></div><h2>Figures</h2>
+<figure><img src='figures/00_coverage.png' alt='00_coverage' loading='lazy'></figure>
+<figure><img src='figures/01_districts.png' alt='01_districts' loading='lazy'></figure>
+<figure><img src='figures/02_crash_density_map.png' alt='02_crash_density_map' loading='lazy'></figure>
+<figure><img src='figures/03_crashes_per_month.png' alt='03_crashes_per_month' loading='lazy'></figure>
+<figure><img src='figures/04_crashes_hour_weekday.png' alt='04_crashes_hour_weekday' loading='lazy'></figure>
+<figure><img src='figures/05_crashes_per_district.png' alt='05_crashes_per_district' loading='lazy'></figure>
+<figure><img src='figures/06_crashes_missing.png' alt='06_crashes_missing' loading='lazy'></figure>
+<figure><img src='figures/07_road_network.png' alt='07_road_network' loading='lazy'></figure>
+<figure><img src='figures/08_traffic_speed.png' alt='08_traffic_speed' loading='lazy'></figure>
+<figure><img src='figures/09_taxi_pickups.png' alt='09_taxi_pickups' loading='lazy'></figure>
+<figure><img src='figures/10_weather.png' alt='10_weather' loading='lazy'></figure>
+<h2>Verification and cleaning rules</h2>
+<h3>districts</h3><p>rows in <b>25</b> &rarr; rows out <b>22</b></p><div class='scroll'><table><tr><th>Rule</th><th>Action</th><th>Rows</th><th>Detail</th></tr>
+<tr><td>district number not numeric</td><td>dropped</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>excluded district (31: airport/unincorporated)</td><td>dropped</td><td class='n'>3</td><td class='muted'>excluded=[31]</td></tr>
+<tr><td>invalid polygon geometry</td><td>fixed</td><td class='n'>0</td><td class='muted'>shapely make_valid</td></tr>
+<tr><td>multipart district polygons</td><td>fixed</td><td class='n'>0</td><td class='muted'>dissolved by district number</td></tr>
+<tr><td>adjacency pairs (shared border &gt; 50 m)</td><td>info</td><td class='n'>45</td><td class='muted'></td></tr>
+</table></div>
+<p class='muted'>{&quot;districts&quot;: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 22, 24, 25], &quot;total_area_km2&quot;: 599.6}</p>
+<h3>beats</h3><p>rows in <b>277</b> &rarr; rows out <b>274</b></p><div class='scroll'><table><tr><th>Rule</th><th>Action</th><th>Rows</th><th>Detail</th></tr>
+<tr><td>beat/district not numeric</td><td>dropped</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>beats in excluded districts</td><td>dropped</td><td class='n'>3</td><td class='muted'></td></tr>
+<tr><td>invalid polygon geometry</td><td>fixed</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>duplicate / multipart beats</td><td>fixed</td><td class='n'>0</td><td class='muted'>dissolved by beat number</td></tr>
+<tr><td>beat district != containing district polygon</td><td>check</td><td class='n'>0</td><td class='muted'></td></tr>
+</table></div>
+<h3>community_areas</h3><p>rows in <b>77</b> &rarr; rows out <b>77</b></p><div class='scroll'><table><tr><th>Rule</th><th>Action</th><th>Rows</th><th>Detail</th></tr>
+<tr><td>area number not numeric</td><td>dropped</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>invalid polygon geometry</td><td>fixed</td><td class='n'>0</td><td class='muted'></td></tr>
+</table></div>
+<h3>crashes</h3><p>rows in <b>1,109,972</b> &rarr; rows out <b>1,010,730</b></p><div class='scroll'><table><tr><th>Rule</th><th>Action</th><th>Rows</th><th>Detail</th></tr>
+<tr><td>schema drift: new upstream columns</td><td>info</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>schema drift: missing reference columns</td><td>info</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>exact duplicate rows</td><td>dropped</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>missing crash_record_id</td><td>dropped</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>duplicate crash_record_id</td><td>dropped</td><td class='n'>0</td><td class='muted'>latest police notification kept</td></tr>
+<tr><td>unparseable crash_date</td><td>dropped</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>crash before citywide reporting</td><td>dropped</td><td class='n'>99,242</td><td class='muted'>&lt; 2017-09-01</td></tr>
+<tr><td>crash date in the future</td><td>dropped</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>DST-ambiguous/nonexistent crash times</td><td>fixed</td><td class='n'>210</td><td class='muted'>ambiguous -&gt; first occurrence, nonexistent -&gt; shifted forward</td></tr>
+<tr><td>crash_hour inconsistent with crash_date</td><td>fixed</td><td class='n'>0</td><td class='muted'>recomputed from crash_date</td></tr>
+<tr><td>crash_day_of_week inconsistent with crash_date</td><td>fixed</td><td class='n'>0</td><td class='muted'>recomputed from crash_date</td></tr>
+<tr><td>crash_month inconsistent with crash_date</td><td>fixed</td><td class='n'>0</td><td class='muted'>recomputed from crash_date</td></tr>
+<tr><td>posted_speed_limit outside 5..70 or not a multiple of 5</td><td>nulled</td><td class='n'>5,740</td><td class='muted'>0 = not recorded; 3, 9, 39, 99 ... = entry errors</td></tr>
+<tr><td>lane_cnt outside 1..12 or non-numeric</td><td>nulled</td><td class='n'>4,042</td><td class='muted'></td></tr>
+<tr><td>num_units outside 1..50</td><td>nulled</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>injury counts missing</td><td>info</td><td class='n'>2,247</td><td class='muted'>kept; severity from most_severe_injury</td></tr>
+<tr><td>injuries_total != sum of injury classes</td><td>flagged</td><td class='n'>0</td><td class='muted'>column injuries_inconsistent</td></tr>
+<tr><td>coordinates missing</td><td>flagged</td><td class='n'>8,285</td><td class='muted'>geo_valid = false</td></tr>
+<tr><td>coordinates at (0, 0)</td><td>nulled</td><td class='n'>66</td><td class='muted'></td></tr>
+<tr><td>coordinates outside city bounding box</td><td>nulled</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>coordinates just outside districts (&lt;= buffer)</td><td>fixed</td><td class='n'>312</td><td class='muted'>assigned to nearest district within 100 m</td></tr>
+<tr><td>coordinates outside the city districts</td><td>nulled</td><td class='n'>0</td><td class='muted'>e.g. suburbs, O&#x27;Hare (district 31)</td></tr>
+<tr><td>beat_of_occurrence not a current beat</td><td>flagged</td><td class='n'>84</td><td class='muted'>beat_district = null</td></tr>
+<tr><td>polygon district != beat district</td><td>check</td><td class='n'>1,107</td><td class='muted'>agreement 99.89%</td></tr>
+<tr><td>district taken from beat (no valid coordinates)</td><td>fixed</td><td class='n'>8,270</td><td class='muted'></td></tr>
+<tr><td>no district (no coordinates and no valid beat)</td><td>flagged</td><td class='n'>81</td><td class='muted'>kept for citywide counts</td></tr>
+</table></div>
+<p class='muted'>{&quot;first_crash_local&quot;: &quot;2017-09-01 00:01:00-05:00&quot;, &quot;last_crash_local&quot;: &quot;2026-11-03 02:12:00-06:00&quot;, &quot;in_study_period&quot;: 953785, &quot;injury_crashes&quot;: 154268, &quot;fatal_crashes&quot;: 1092, &quot;geo_valid_share&quot;: 0.9917, &quot;district_assigned_share&quot;: 0.9999, &quot;beat_polygon_agreement&quot;: 0.9989}</p>
+<h3>weather</h3><p>rows in <b>1,683,264</b> &rarr; rows out <b>1,683,132</b></p><div class='scroll'><table><tr><th>Rule</th><th>Action</th><th>Rows</th><th>Detail</th></tr>
+<tr><td>unparseable time</td><td>dropped</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>duplicate (district, hour)</td><td>dropped</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>temperature_2m outside [-45, 50]</td><td>nulled</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>relative_humidity_2m outside [0, 100]</td><td>nulled</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>precipitation outside [0, 150]</td><td>nulled</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>rain outside [0, 150]</td><td>nulled</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>snowfall outside [0, 50]</td><td>nulled</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>snow_depth outside [0, 5]</td><td>nulled</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>wind_speed_10m outside [0, 200]</td><td>nulled</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>wind_gusts_10m outside [0, 250]</td><td>nulled</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>cloud_cover outside [0, 100]</td><td>nulled</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>weather_code not a WMO code</td><td>nulled</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>trailing hours not yet published (ERA5 lag)</td><td>dropped</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>hours missing from the API response</td><td>info</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>gaps &lt;= 3 h interpolated</td><td>imputed</td><td class='n'>0</td><td class='muted'>rows with any imputed value</td></tr>
+<tr><td>gaps &gt; 3 h left missing</td><td>flagged</td><td class='n'>0</td><td class='muted'></td></tr>
+</table></div>
+<p class='muted'>{&quot;districts&quot;: 22, &quot;first_hour_utc&quot;: &quot;2018-03-01 06:00:00+00:00&quot;, &quot;last_hour_utc&quot;: &quot;2026-11-21 23:00:00+00:00&quot;, &quot;distinct_era5_cells&quot;: 10}</p>
+<h3>roads</h3><p>rows in <b>79,614</b> &rarr; rows out <b>79,614</b></p><div class='scroll'><table><tr><th>Rule</th><th>Action</th><th>Rows</th><th>Detail</th></tr>
+<tr><td>duplicate edges (u, v, key)</td><td>dropped</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>zero-length edges</td><td>dropped</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>self-loop edges</td><td>info</td><td class='n'>86</td><td class='muted'>kept (cul-de-sac loops are real roads)</td></tr>
+<tr><td>lanes outside 1..12 or fractional</td><td>nulled</td><td class='n'>1</td><td class='muted'></td></tr>
+<tr><td>maxspeed outside 5..75 mph</td><td>nulled</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>maxspeed missing (OSM tag absent)</td><td>info</td><td class='n'>72,622</td><td class='muted'></td></tr>
+<tr><td>edges outside the city polygon</td><td>dropped</td><td class='n'>0</td><td class='muted'></td></tr>
+</table></div>
+<p class='muted'>{&quot;nodes&quot;: 30463, &quot;edges&quot;: 79614, &quot;total_km&quot;: 10592.5, &quot;km_by_class&quot;: {&quot;residential&quot;: 6585.60009765625, &quot;secondary&quot;: 1725.199951171875, &quot;tertiary&quot;: 1327.300048828125, &quot;motorway&quot;: 281.70001220703125, &quot;primary&quot;: 258.8999938964844, &quot;motorway_link&quot;: 183.8000030517578, &quot;unclassified&quot;: 155.0, &quot;trunk&quot;: 31.700000762939453, &quot;busway&quot;: 9.300000190734863, &quot;secondary_link&quot;: 9.100000381469727}}</p>
+<h3>traffic</h3><p>rows in <b>10,776,684</b> &rarr; rows out <b>2,069,498</b></p><div class='scroll'><table><tr><th>Rule</th><th>Action</th><th>Rows</th><th>Detail</th></tr>
+<tr><td>exact duplicate rows</td><td>dropped</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>unparseable time / region</td><td>dropped</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>duplicate (region, time)</td><td>dropped</td><td class='n'>0</td><td class='muted'>last record kept</td></tr>
+<tr><td>DST-ambiguous/nonexistent tracker times</td><td>fixed</td><td class='n'>1,276</td><td class='muted'>ambiguous -&gt; first occurrence, nonexistent -&gt; shifted forward</td></tr>
+<tr><td>speed &lt;= 0 (no estimate)</td><td>nulled</td><td class='n'>896,315</td><td class='muted'></td></tr>
+<tr><td>speed &gt; 80 mph (sensor/estimation error)</td><td>nulled</td><td class='n'>2,570</td><td class='muted'></td></tr>
+<tr><td>region-hours without a valid speed</td><td>imputed</td><td class='n'>274,040</td><td class='muted'>region median of: same hour + weekday 261298, same hour, any weekday 6796, region median 5946; was_imputed = 1</td></tr>
+</table></div>
+<p class='muted'>{&quot;raw_chunks&quot;: 105, &quot;regions&quot;: 29, &quot;first_hour_utc&quot;: &quot;2018-03-09 21:00:00+00:00&quot;, &quot;last_hour_utc&quot;: &quot;2026-04-30 06:00:00+00:00&quot;, &quot;observed_share&quot;: 0.8676, &quot;longest_gap_hours&quot;: 2392, &quot;gaps_longer_than_24h&quot;: 613, &quot;regions_with_geometry&quot;: 29}</p>
+<h3>taxi</h3><p>rows in <b>7,632,549</b> &rarr; rows out <b>5,852,616</b></p><div class='scroll'><table><tr><th>Rule</th><th>Action</th><th>Rows</th><th>Detail</th></tr>
+<tr><td>exact duplicate rows</td><td>dropped</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>unparseable time stamp</td><td>dropped</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>duplicate (side, area, 15-min slot) across chunks</td><td>fixed</td><td class='n'>0</td><td class='muted'>summed</td></tr>
+<tr><td>non-positive trip count</td><td>dropped</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>trips with unknown community area</td><td>dropped</td><td class='n'>4,244,483</td><td class='muted'>5.7% of trips (outside Chicago or masked for privacy)</td></tr>
+<tr><td>community area outside 1..77</td><td>dropped</td><td class='n'>0</td><td class='muted'></td></tr>
+<tr><td>DST-ambiguous/nonexistent 15-min slots</td><td>fixed</td><td class='n'>590</td><td class='muted'>ambiguous -&gt; first occurrence, nonexistent -&gt; shifted forward</td></tr>
+<tr><td>hours with zero trips citywide</td><td>flagged</td><td class='n'>8</td><td class='muted'>possible feed outage; city_feed_gap = 1</td></tr>
+</table></div>
+<p class='muted'>{&quot;pickup_chunks&quot;: 420, &quot;first_hour_utc&quot;: &quot;2018-03-01 06:00:00+00:00&quot;, &quot;last_hour_utc&quot;: &quot;2026-11-01 05:00:00+00:00&quot;, &quot;total_pickups&quot;: 69708432, &quot;median_daily_pickups&quot;: 18176, &quot;days_below_10pct_of_median&quot;: 30}</p>
+</body></html>
