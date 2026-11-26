@@ -1,0 +1,243 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[left=1.9cm,right=1.9cm,top=1.7cm,bottom=1.8cm]{geometry}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xltabular}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{float}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,calc}
+\usepackage[colorlinks=true,linkcolor=accent,urlcolor=accent,citecolor=accent]{hyperref}
+
+\definecolor{accent}{HTML}{1F5FA8}
+\definecolor{soft}{HTML}{EAF1FA}
+\definecolor{ink}{HTML}{222222}
+\definecolor{muted}{HTML}{5A5A5A}
+\definecolor{gate}{HTML}{B5462B}
+
+\titleformat{\section}{\large\bfseries\color{accent}}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries\color{ink}}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{1.1ex}{0.6ex}
+\titlespacing*{\subsection}{0pt}{0.9ex}{0.4ex}
+\setlist{itemsep=1pt,topsep=2pt,parsep=0pt,leftmargin=1.4em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.35em}
+\renewcommand{\arraystretch}{1.18}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\newcommand{\gatebox}[1]{\par\smallskip\noindent\fcolorbox{gate}{white}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\small\textbf{\color{gate}Review gate.} #1}}\par\smallskip}
+\newcommand{\exit}[1]{\par\textbf{Exit criteria.} #1\par}
+
+\begin{document}
+\sloppy
+
+%-------------------------------------------------------------- Title
+\begin{center}
+{\LARGE\bfseries Intelligent Urban Accident Risk Prediction}\\[0.4em]
+{\large Project Phasing Plan: from raw open data to the 22-district dashboard}\\[0.5em]
+{\color{muted} Companion to the design document \texttt{accident\_risk\_design.pdf}}\\[0.3em]
+{\color{muted}\small November 2026}
+\end{center}
+\vspace{-0.4em}
+
+%-------------------------------------------------------------- 1
+\section{Principles}
+
+The design document fixes \emph{what} we build: five open data groups $\to$ ingest and clean $\to$ align and build features $\to$ one district $\times$ hour dataset $\to$ a common test harness $\to$ model selection $\to$ REST API and dashboard. This plan fixes \emph{the order} in which we build it.
+
+\begin{enumerate}
+  \item \textbf{Data first.} No feature, model or API work starts before every source is downloaded completely, verified and stored as one clean, versioned copy. Every later phase reads only the clean layer, never the raw files.
+  \item \textbf{Follow the architecture top to bottom.} Phases map one-to-one onto the layers of the architecture diagram, so each layer has a stable, tested input when it is built.
+  \item \textbf{One branch per phase.} Work happens on a phase branch (\texttt{dataset}, \texttt{features}, \texttt{harness}, \ldots) and is merged into \texttt{main} only after its review gate is passed.
+  \item \textbf{Review gates.} Each phase ends with explicit exit criteria and a review by the project owner; the next phase starts only after approval.
+  \item \textbf{Reproducible from one command.} Every phase adds CLI entry points and \texttt{pytest} tests; \texttt{requirements.txt} is kept complete so a fresh clone can rebuild everything.
+\end{enumerate}
+
+%-------------------------------------------------------------- 2
+\section{Phase overview}
+
+\begin{center}
+\begin{tikzpicture}[
+  font=\small,
+  ph/.style={draw=black!45, rounded corners=3pt, align=center, inner sep=3pt, line width=0.6pt, text width=2.85cm, minimum height=1.05cm},
+  cur/.style={ph, draw=accent, fill=soft, line width=1pt},
+  arr/.style={-{Stealth[length=2mm]}, draw=black!55, line width=0.6pt}
+]
+\node[cur] (p0) at (0,0) {\textbf{P0}\\{\footnotesize repo, env, config}};
+\node[cur, right=0.3cm of p0] (p1) {\textbf{P1}\\{\footnotesize acquire 5 sources}};
+\node[cur, right=0.3cm of p1] (p2) {\textbf{P2}\\{\footnotesize ingest, verify, clean}};
+\node[cur, right=0.3cm of p2] (p3) {\textbf{P3}\\{\footnotesize update + archive}};
+\node[ph, right=0.3cm of p3] (p4) {\textbf{P4}\\{\footnotesize align + features}};
+\node[ph, below=0.7cm of p4] (p5) {\textbf{P5}\\{\footnotesize test harness}};
+\node[ph, left=0.3cm of p5] (p6) {\textbf{P6}\\{\footnotesize baselines LR, XGB}};
+\node[ph, left=0.3cm of p6] (p7) {\textbf{P7}\\{\footnotesize LSTM, T-GCN, STGCN}};
+\node[ph, left=0.3cm of p7] (p8) {\textbf{P8}\\{\footnotesize evaluate, select}};
+\node[ph, left=0.3cm of p8] (p9) {\textbf{P9}\\{\footnotesize FastAPI}};
+\node[ph, below=0.7cm of p9] (p10) {\textbf{P10}\\{\footnotesize Streamlit}};
+\node[ph, right=0.3cm of p10] (p11) {\textbf{P11}\\{\footnotesize Docker, CI}};
+\node[ph, right=0.3cm of p11] (p12) {\textbf{P12}\\{\footnotesize Tehran transfer, report}};
+\draw[arr] (p0)--(p1); \draw[arr] (p1)--(p2); \draw[arr] (p2)--(p3); \draw[arr] (p3)--(p4);
+\draw[arr] (p4)--(p5); \draw[arr] (p5)--(p6); \draw[arr] (p6)--(p7); \draw[arr] (p7)--(p8); \draw[arr] (p8)--(p9);
+\draw[arr] (p9)--(p10); \draw[arr] (p10)--(p11); \draw[arr] (p11)--(p12);
+\node[draw=accent, dashed, rounded corners=4pt, fit=(p0)(p3), inner sep=5pt, label={[font=\footnotesize\bfseries\color{accent}]above:branch \texttt{dataset}: data layer, first review gate}] {};
+\end{tikzpicture}
+\end{center}
+
+{\small
+\begin{xltabular}{\textwidth}{P{0.9cm} P{3.2cm} P{2.8cm} L}
+\toprule
+\textbf{Phase} & \textbf{Architecture layer} & \textbf{Branch} & \textbf{Main deliverable} \\
+\midrule\endhead
+P0 & -- & \texttt{main} & repo layout, virtual env, \texttt{requirements.txt}, \texttt{config.yaml}, phasing plan \\
+P1 & five sources & \texttt{dataset} & downloaders for every source, raw snapshots with manifest and checksums \\
+P2 & 1 Ingest and clean & \texttt{dataset} & verified clean Parquet per source, quality report, visual report, data tests \\
+P3 & (operations) & \texttt{dataset} & \texttt{-{}-update} CLI: version check, zip archive of old snapshot, retention, re-run of the pipeline \\
+P4 & 2 Align and build features & \texttt{features} & district join, road matching, district $\times$ hour grid with lags and neighbours \\
+P5 & 3 Test harness & \texttt{harness} & chronological split, adapter interface, single evaluator, MLflow logging \\
+P6 & 3 Baseline & \texttt{models-base} & LR floor, XGBoost with SHAP \\
+P7 & 3 Advanced 1/2 & \texttt{models-deep} & LSTM, T-GCN (primary), STGCN (confirmation), GSNet reference run \\
+P8 & 4 Model selection & \texttt{selection} & ablation, error analysis, frozen risk-level thresholds, registered model \\
+P9 & REST API & \texttt{api} & \texttt{/predict}, \texttt{/risk-map}, \texttt{/ranking}, \texttt{/district/\{id\}/trend}, \texttt{/health} \\
+P10 & Dashboard & \texttt{dashboard} & 22-district choropleth, ranking, trends, SHAP reasons \\
+P11 & Packaging & \texttt{deploy} & Docker images, \texttt{docker-compose up}, CI running tests \\
+P12 & Transfer & \texttt{tehran} & Tehran configuration skeleton, final report and comparison \\
+\bottomrule
+\end{xltabular}}
+
+%-------------------------------------------------------------- 3
+\section{Phase 0 -- Repository, environment and configuration}
+
+\begin{itemize}
+  \item Layout: \texttt{src/accident\_risk/} (Python package), \texttt{scripts/} (CLI entry points), \texttt{tests/}, \texttt{config/}, \texttt{dataset/} (git-ignored data), \texttt{reports/}, \texttt{doc/}.
+  \item \texttt{config/config.yaml} holds every city-specific value (dataset IDs, bounding box, time zone, study period, update period, archive retention). This is the single file to replace for Tehran.
+  \item \texttt{requirements.txt} pinned to tested versions; \texttt{.venv} as the local environment.
+\end{itemize}
+\exit{a fresh clone installs with \texttt{pip install -r requirements.txt} and \texttt{pytest} runs.}
+
+%-------------------------------------------------------------- 4
+\section{Phase 1 -- Data acquisition (all five source groups)}
+
+Each source gets one downloader with the same interface: \texttt{fetch()} writes a raw snapshot to \texttt{dataset/raw/<source>/}, and \texttt{remote\_version()} returns the upstream version stamp used by Phase~3. Sources already present locally (the crash CSV) are registered instead of downloaded again. Large tables are aggregated \textbf{on the server} with SoQL so that only the district-hour resolution we need is transferred.
+
+\begin{table}[H]
+\footnotesize
+\begin{tabularx}{\textwidth}{P{2.1cm} P{4.2cm} P{3.4cm} L}
+\toprule
+\textbf{Group} & \textbf{Upstream (ID / endpoint)} & \textbf{Retrieval} & \textbf{Version stamp} \\
+\midrule
+Crashes & Chicago portal \texttt{85ca-t3if} & full CSV export (paged SoQL fallback) & Socrata \texttt{rowsUpdatedAt} \\
+Districts & \texttt{24zt-jpfn} (districts), \texttt{n9it-hstw} (beats), \texttt{igwz-8jzy} (community areas, for taxi mapping) & GeoJSON & \texttt{rowsUpdatedAt} \\
+Road network & OpenStreetMap through OSMnx (Overpass) & drivable graph inside the city polygon, saved as GraphML + edge/node GeoParquet & OSM extract timestamp; refreshed on a long period \\
+Traffic speed & Traffic Tracker by region \texttt{kf7e-cur8} (2018--) & SoQL hourly aggregate per region (mean speed, bus count, reads), monthly chunks & \texttt{rowsUpdatedAt} \\
+Traffic demand & Taxi Trips \texttt{wrvz-psew} (2013--2023) and \texttt{ajtu-isnz} (2024--) & SoQL hourly counts per pickup and per drop-off community area & \texttt{rowsUpdatedAt} \\
+Weather & Open-Meteo Historical API (ERA5) & hourly series at the 22 district centroids, UTC & last available archive date \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Every snapshot writes a \texttt{manifest.json} (source, URL, query, row count, SHA-256, upstream version, fetch time). Downloads are resumable per chunk and retried with back-off.
+\exit{all sources present for the whole study period (March 2018 -- latest), manifests written, row counts logged.}
+
+%-------------------------------------------------------------- 5
+\section{Phase 2 -- Ingestion, verification and cleaning}
+
+One \texttt{dataset\_provider\_pipeline} reads the raw snapshots, verifies them, writes one clean version per source to \texttt{dataset/clean/<source>.parquet} and a report to \texttt{reports/data\_quality/}.
+
+\subsection{Verification and cleaning rules}
+\begin{table}[H]
+\footnotesize
+\begin{tabularx}{\textwidth}{P{2.6cm} L}
+\toprule
+\textbf{Check} & \textbf{Rule (logged count of affected rows for every rule)} \\
+\midrule
+Schema & required columns present; upstream schema drift (renamed/added columns) detected and mapped or reported \\
+Duplicates & exact duplicate rows removed; duplicate primary keys (\texttt{crash\_record\_id}, region-hour, area-hour, district-hour) resolved by latest record \\
+Coordinates & null, $(0,0)$, outside the Chicago bounding box, or outside the union of the district polygons $\Rightarrow$ coordinates set to null and \texttt{geo\_valid}=0 (row kept for time-only use) \\
+Time & parse to UTC, convert to America/Chicago with DST handling; dates before 2017-09 or in the future dropped; study-period flag \\
+Domains & speed limit, lanes, hour (0--23), weekday (1--7), injury counts $\ge 0$ and consistent with totals; weather ranges (temperature, precipitation $\ge 0$); traffic speed in (0, 100] mph \\
+Severity & \texttt{any\_crash}=1 for every record; \texttt{injury\_crash}=1 if \texttt{injuries\_total}$>0$ or the most severe injury is fatal/incapacitating/non-incapacitating \\
+Geometry & valid polygons (repaired if needed), district 31 (airport/unincorporated) excluded, multipart polygons dissolved $\Rightarrow$ exactly 22 districts \\
+Cross-checks & crash beat code versus point-in-polygon district; beat $\to$ district key complete \\
+Gaps & missing hours per series reported; weather gaps $\le$3\,h interpolated, traffic gaps filled by same-hour/same-weekday median, both with \texttt{was\_imputed} flag \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Outputs}
+\begin{itemize}
+  \item Clean Parquet per source plus \texttt{dataset/clean/manifest.json} (version, row counts, checksums).
+  \item \textbf{Quality report} (\texttt{quality\_report.json} and Markdown): every rule with rows affected.
+  \item \textbf{Visual report}: crash density map with the 22 districts, crashes per month and per hour, severity mix, missing-value bars, road network map, traffic speed and taxi volume time series, weather series, district map with labels.
+  \item \textbf{Tests} (\texttt{pytest}) that run on the clean data: no duplicate keys, all valid coordinates inside the city, 22 unique districts, time stamps within the study period and monotone per series, domains respected, no hours missing after filling, manifest checksums match the files.
+\end{itemize}
+\exit{pipeline runs end to end from raw files, all data tests pass, visual report reviewed.}
+
+%-------------------------------------------------------------- 6
+\section{Phase 3 -- Dataset update and archive management}
+
+The portal updates crashes daily, so the dataset layer must refresh itself on request:
+\begin{enumerate}
+  \item \texttt{python -m accident\_risk.cli update} compares each source's \texttt{remote\_version()} with the version in the local manifest. Only sources that changed are downloaded (\texttt{-{}-force} downloads all; \texttt{-{}-source} limits to one).
+  \item A configurable \textbf{update period} (e.g.\ 24\,h for crashes, 30 days for OSM) skips checks that ran too recently.
+  \item Before a source is replaced, its previous raw and clean files are \textbf{zipped} into \texttt{dataset/archive/}\allowbreak\texttt{<source>\_<YYYYMMDD>\_v<N>.zip}, where $N$ is the local version counter.
+  \item The new snapshot runs through the \textbf{same} \texttt{dataset\_provider\_pipeline} and the same data tests; if validation fails, the previous version is restored from the archive.
+  \item An \textbf{out-of-date threshold} (e.g.\ 90 days) deletes archives older than the threshold, always keeping the most recent archive per source.
+\end{enumerate}
+\gatebox{Phases 0--3 form the data layer. The owner inspects the clean datasets, the quality report and the visual report. Only after approval is \texttt{dataset} merged into \texttt{main} and Phase~4 (and then the harness layer) begins.}
+
+%-------------------------------------------------------------- 7
+\section{Phase 4 -- Alignment and feature building}
+\begin{itemize}
+  \item Crashes $\to$ districts by point-in-polygon, beat code as cross-check; snap to nearest OSM road segment.
+  \item Tracker regions $\to$ districts by area-weighted overlap; taxi community areas $\to$ districts by area-weighted overlap; weather from the centroid series.
+  \item Build the full $22 \times$ hour grid (about 1.5\,M rows); calendar, history lags (1\,h, 24\,h, 168\,h, 7-day mean), neighbour counts (libpysal adjacency), road, traffic and weather features; targets for $h \in \{1,3,24\}$, any crash and injury crash.
+  \item One feature module reused by training and serving; output \texttt{dataset/features/district\_hour.parquet} with a version tag.
+\end{itemize}
+\exit{grid complete, no target leakage (tests shift targets and check lag features only use the past), feature report reviewed.}
+
+%-------------------------------------------------------------- 8
+\section{Phases 5--8 -- Harness, models and selection}
+\begin{itemize}
+  \item \textbf{P5 Harness:} chronological split (train Mar 2018 -- Dec 2023, validation 2024, test 2025, gap of $h$ hours), adapter interface (\texttt{fit}, \texttt{predict\_proba}), one evaluator (PR-AUC, Precision, Recall, F1, ROC-AUC, Brier), MLflow tracking, rolling-origin folds. Tested first with a trivial ``historical rate'' model.
+  \item \textbf{P6 Baselines:} Logistic Regression floor and XGBoost with \texttt{scale\_pos\_weight}, Optuna tuning, SHAP export.
+  \item \textbf{P7 Advanced:} reproduction check of each reference repository on its own data, then LSTM windows $[k \times F]$, T-GCN and STGCN tensors $[T \times 22 \times F]$ with the shared-border adjacency; GSNet run on its own Chicago benchmark for reference.
+  \item \textbf{P8 Selection:} ablation per feature group, error analysis by district/hour/weekday/weather, cost table; apply the fixed rule (deep model must beat XGBoost by $\ge$0.02 PR-AUC); freeze risk-level quantile thresholds; register the model.
+\end{itemize}
+\exit{comparison report with PR curves, confusion matrix of risk levels, per-district error map; selected model in the registry.}
+
+%-------------------------------------------------------------- 9
+\section{Phases 9--12 -- Serving, dashboard, packaging, transfer}
+\begin{itemize}
+  \item \textbf{P9 FastAPI:} endpoints from the design document, Pydantic schemas, model loaded from the registry at start-up, contract tests.
+  \item \textbf{P10 Streamlit:} sidebar (date, time, horizon), choropleth Low$\to$Critical, ranking table, district drill-down with trend, inputs and SHAP reasons; talks only to the API.
+  \item \textbf{P11 Packaging:} Dockerfiles, \texttt{docker-compose up} for API + dashboard, scheduled \texttt{update} job, CI running unit and data tests.
+  \item \textbf{P12 Transfer and report:} Tehran configuration file and loader stub, final model-comparison report and deliverables list.
+\end{itemize}
+
+%-------------------------------------------------------------- 10
+\section{Risks and mitigations}
+\begin{table}[H]
+\small
+\begin{tabularx}{\textwidth}{P{5.2cm} L}
+\toprule
+\textbf{Risk} & \textbf{Mitigation} \\
+\midrule
+Portal throttling or time-outs on large queries & server-side aggregation, monthly chunks, retries with back-off, optional Socrata app token in \texttt{.env} \\
+Upstream schema changes (columns renamed) & schema check with an alias map; pipeline fails loudly instead of silently dropping fields \\
+Taxi data ends 2023 in one table and restarts in another & both tables fetched and concatenated; overlap de-duplicated by area-hour key \\
+Memory limits (8\,GB laptop) & column selection, Arrow-backed dtypes, categorical encoding, Parquet; raw files never loaded twice \\
+A bad upstream update corrupts the dataset & archive before replace, validation after update, automatic restore on failure \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\end{document}
