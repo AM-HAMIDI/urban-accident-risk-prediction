@@ -76,3 +76,16 @@ def test_mlflow_tracking(cfg):
     runs = mlflow.search_runs(experiment_names=["test"])
     assert len(runs) == 1 and runs.loc[0, "metrics.test_pr_auc"] == pytest.approx(s["test"]["pr_auc"])
     assert (cfg.paths.root.parent / "mlruns" / "mlflow.db").exists()
+
+
+def test_report_over_runs(cfg):
+    from accident_risk.harness.report import make_report
+    for m in ("prior", "historical_rate"):
+        run_experiment(cfg, m, "any", 1)
+    run_experiment(cfg, "prior", "any", 1)  # re-run: only the latest counts
+    md = make_report(cfg)
+    t = pd.read_csv(cfg.paths.harness / "comparison.csv")
+    assert len(t) == 2 and t.iloc[0]["model"] == "historical_rate"   # sorted by test PR-AUC
+    assert "historical_rate" in md.read_text()
+    for f in ("pr_curves_any_h1.png", "risk_levels_any_h1.png", "district_pr_auc_any_h1.png"):
+        assert (cfg.paths.harness / "figures" / f).exists()
