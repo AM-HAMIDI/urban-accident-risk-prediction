@@ -11,6 +11,8 @@
     accident-risk prune      [--dry-run]                  delete outdated archives
     accident-risk restore    ZIP                          make an archived version current again
     accident-risk features   [--check-only]               Phase 4: alignment + district x hour features
+    accident-risk harness run --model M [--target T ...] [--horizon H ...] [--folds]
+    accident-risk harness models | report                 Phase 5: test harness
 
 (``python -m accident_risk ...`` works the same way.)
 """
@@ -71,6 +73,17 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("zip", type=Path)
     sp = sub.add_parser("features", help="Phase 4: align sources to districts and build the feature table")
     sp.add_argument("--check-only", action="store_true", help="only run the checks on the existing table")
+    hp = sub.add_parser("harness", help="Phase 5: run models through the common test harness")
+    hsub = hp.add_subparsers(dest="hcmd", required=True)
+    sp = hsub.add_parser("run", help="fit + evaluate a registered model")
+    sp.add_argument("--model", "-m", action="append", required=True, help="registered adapter (repeatable)")
+    sp.add_argument("--target", "-t", action="append", choices=["any", "injury"], help="default: any")
+    sp.add_argument("--horizon", "-H", action="append", type=int, help="hours, default: 1")
+    sp.add_argument("--folds", action="store_true", help="also run the rolling-origin folds")
+    sp.add_argument("--param", "-p", action="append", default=[], help="adapter parameter key=value")
+    sp.add_argument("--no-mlflow", action="store_true")
+    hsub.add_parser("models", help="list registered models")
+    hsub.add_parser("report", help="comparison table and PR curves over all logged runs")
 
     a = p.parse_args(argv)
     setup_logging(a.log_level)
@@ -124,6 +137,40 @@ def main(argv: list[str] | None = None) -> int:
         print(_table([{"check": c.name, "result": "PASS" if c.ok else "FAIL", "detail": c.detail[:80]}
                       for c in checks]))
         return 0 if all(c.ok for c in checks) else 1
+    elif a.cmd == "harness":
+        return _harness(cfg, a)
+    return 0
+
+
+def _harness(cfg, a) -> int:
+    from .harness.adapters import REGISTRY
+    if a.hcmd == "models":
+        print(_table([{"model": k, "description": v.description} for k, v in sorted(REGISTRY.items())]))
+    elif a.hcmd == "run":
+        from .harness.runner import load_harness_frame, run_experiment
+        targets, horizons = a.target or ["any"], a.horizon or [1]
+        params = {}
+        for kv in a.param:
+            k, v = kv.split("=", 1)
+            try:
+                params[k] = float(v) if "." in v or "e" in v.lower() else int(v)
+            except ValueError:
+                params[k] = v
+        df, meta = load_harness_frame(cfg, [f"y_{t}_h{h}" for t in targets for h in horizons])
+        rows = []
+        for m in a.model:
+            for t in targets:
+                for h in horizons:
+                    s = run_experiment(cfg, m, t, h, params, folds=a.folds, df=df, meta=meta,
+                                       use_mlflow=False if a.no_mlflow else None)
+                    te = s["test"]
+                    rows.append({"run": s["run_id"], "test PR-AUC": f"{te['pr_auc']:.4f}",
+                                 "base rate": f"{te['base_rate']:.4f}", "ROC-AUC": f"{te['roc_auc']:.4f}",
+                                 "F1": f"{te['f1']:.4f}", "Brier": f"{te['brier']:.4f}"})
+        print(_table(rows))
+    elif a.hcmd == "report":
+        from .harness.report import make_report
+        print(make_report(cfg))
     return 0
 
 
