@@ -49,6 +49,8 @@ class Paths:
     state: Path
     reports: Path
     figures: Path
+    features: Path
+    harness: Path
 
     def raw_dir(self, source: str) -> Path:
         return self.raw / source
@@ -73,6 +75,8 @@ class Config(dict):
             state=base / p["state"],
             reports=base / p["reports"],
             figures=base / p["figures"],
+            features=base / p.get("features", "dataset/features"),
+            harness=base / p.get("harness", "reports/harness"),
         )
 
     def source(self, name: str) -> dict:

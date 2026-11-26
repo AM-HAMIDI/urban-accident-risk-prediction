@@ -12,5 +12,11 @@ PyYAML>=6.0
 matplotlib>=3.8
 contextily>=1.5
 
+# harness (Phase 5)
+scikit-learn>=1.5
+mlflow-skinny>=3.0
+sqlalchemy>=2.0      # MLflow sqlite tracking backend
+alembic>=1.13
+
 # tests
 pytest>=8.0
