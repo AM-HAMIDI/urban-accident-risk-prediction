@@ -10,6 +10,7 @@
     accident-risk archives                                list archived versions
     accident-risk prune      [--dry-run]                  delete outdated archives
     accident-risk restore    ZIP                          make an archived version current again
+    accident-risk features   [--check-only]               Phase 4: alignment + district x hour features
 
 (``python -m accident_risk ...`` works the same way.)
 """
@@ -68,6 +69,8 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--dry-run", action="store_true")
     sp = sub.add_parser("restore", help="restore an archived version")
     sp.add_argument("zip", type=Path)
+    sp = sub.add_parser("features", help="Phase 4: align sources to districts and build the feature table")
+    sp.add_argument("--check-only", action="store_true", help="only run the checks on the existing table")
 
     a = p.parse_args(argv)
     setup_logging(a.log_level)
@@ -110,6 +113,17 @@ def main(argv: list[str] | None = None) -> int:
         print("\n".join(p.name for p in removed) or "nothing to remove")
     elif a.cmd == "restore":
         print(f"restored {pl.restore_archive(cfg, a.zip)}")
+    elif a.cmd == "features":
+        from .features import build_features, check_features, load_features
+        if not a.check_only:
+            meta = build_features(cfg)
+            print(f"feature table v{meta['version']}: {meta['rows']:,} rows, "
+                  f"{sum(map(len, meta['groups'].values()))} features in {len(meta['groups'])} groups")
+        df, meta = load_features(cfg)
+        checks = check_features(df, meta)
+        print(_table([{"check": c.name, "result": "PASS" if c.ok else "FAIL", "detail": c.detail[:80]}
+                      for c in checks]))
+        return 0 if all(c.ok for c in checks) else 1
     return 0
 
 
