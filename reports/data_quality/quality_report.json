@@ -1,0 +1,613 @@
+{
+  "generated_at": "2026-11-26T23:24:25+00:00",
+  "sources": {
+    "districts": {
+      "source": "districts",
+      "rows_in": 25,
+      "rows_out": 22,
+      "rules": [
+        {
+          "rule": "district number not numeric",
+          "action": "dropped",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "excluded district (31: airport/unincorporated)",
+          "action": "dropped",
+          "rows": 3,
+          "detail": "excluded=[31]"
+        },
+        {
+          "rule": "invalid polygon geometry",
+          "action": "fixed",
+          "rows": 0,
+          "detail": "shapely make_valid"
+        },
+        {
+          "rule": "multipart district polygons",
+          "action": "fixed",
+          "rows": 0,
+          "detail": "dissolved by district number"
+        },
+        {
+          "rule": "adjacency pairs (shared border > 50 m)",
+          "action": "info",
+          "rows": 45,
+          "detail": ""
+        }
+      ],
+      "stats": {
+        "districts": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          22,
+          24,
+          25
+        ],
+        "total_area_km2": 599.6
+      },
+      "warnings": [],
+      "generated_at": "2026-11-26T21:07:31+00:00"
+    },
+    "beats": {
+      "source": "beats",
+      "rows_in": 277,
+      "rows_out": 274,
+      "rules": [
+        {
+          "rule": "beat/district not numeric",
+          "action": "dropped",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "beats in excluded districts",
+          "action": "dropped",
+          "rows": 3,
+          "detail": ""
+        },
+        {
+          "rule": "invalid polygon geometry",
+          "action": "fixed",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "duplicate / multipart beats",
+          "action": "fixed",
+          "rows": 0,
+          "detail": "dissolved by beat number"
+        },
+        {
+          "rule": "beat district != containing district polygon",
+          "action": "check",
+          "rows": 0,
+          "detail": ""
+        }
+      ],
+      "stats": {},
+      "warnings": [],
+      "generated_at": "2026-11-26T21:07:31+00:00"
+    },
+    "community_areas": {
+      "source": "community_areas",
+      "rows_in": 77,
+      "rows_out": 77,
+      "rules": [
+        {
+          "rule": "area number not numeric",
+          "action": "dropped",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "invalid polygon geometry",
+          "action": "fixed",
+          "rows": 0,
+          "detail": ""
+        }
+      ],
+      "stats": {},
+      "warnings": [],
+      "generated_at": "2026-11-26T21:07:31+00:00"
+    },
+    "crashes": {
+      "source": "crashes",
+      "rows_in": 1109972,
+      "rows_out": 1010730,
+      "rules": [
+        {
+          "rule": "schema drift: new upstream columns",
+          "action": "info",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "schema drift: missing reference columns",
+          "action": "info",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "exact duplicate rows",
+          "action": "dropped",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "missing crash_record_id",
+          "action": "dropped",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "duplicate crash_record_id",
+          "action": "dropped",
+          "rows": 0,
+          "detail": "latest police notification kept"
+        },
+        {
+          "rule": "unparseable crash_date",
+          "action": "dropped",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "crash before citywide reporting",
+          "action": "dropped",
+          "rows": 99242,
+          "detail": "< 2017-09-01"
+        },
+        {
+          "rule": "crash date in the future",
+          "action": "dropped",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "DST-ambiguous/nonexistent crash times",
+          "action": "fixed",
+          "rows": 210,
+          "detail": "ambiguous -> first occurrence, nonexistent -> shifted forward"
+        },
+        {
+          "rule": "crash_hour inconsistent with crash_date",
+          "action": "fixed",
+          "rows": 0,
+          "detail": "recomputed from crash_date"
+        },
+        {
+          "rule": "crash_day_of_week inconsistent with crash_date",
+          "action": "fixed",
+          "rows": 0,
+          "detail": "recomputed from crash_date"
+        },
+        {
+          "rule": "crash_month inconsistent with crash_date",
+          "action": "fixed",
+          "rows": 0,
+          "detail": "recomputed from crash_date"
+        },
+        {
+          "rule": "posted_speed_limit outside 5..70 or not a multiple of 5",
+          "action": "nulled",
+          "rows": 5740,
+          "detail": "0 = not recorded; 3, 9, 39, 99 ... = entry errors"
+        },
+        {
+          "rule": "lane_cnt outside 1..12 or non-numeric",
+          "action": "nulled",
+          "rows": 4042,
+          "detail": ""
+        },
+        {
+          "rule": "num_units outside 1..50",
+          "action": "nulled",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "injury counts missing",
+          "action": "info",
+          "rows": 2247,
+          "detail": "kept; severity from most_severe_injury"
+        },
+        {
+          "rule": "injuries_total != sum of injury classes",
+          "action": "flagged",
+          "rows": 0,
+          "detail": "column injuries_inconsistent"
+        },
+        {
+          "rule": "coordinates missing",
+          "action": "flagged",
+          "rows": 8285,
+          "detail": "geo_valid = false"
+        },
+        {
+          "rule": "coordinates at (0, 0)",
+          "action": "nulled",
+          "rows": 66,
+          "detail": ""
+        },
+        {
+          "rule": "coordinates outside city bounding box",
+          "action": "nulled",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "coordinates just outside districts (<= buffer)",
+          "action": "fixed",
+          "rows": 312,
+          "detail": "assigned to nearest district within 100 m"
+        },
+        {
+          "rule": "coordinates outside the city districts",
+          "action": "nulled",
+          "rows": 0,
+          "detail": "e.g. suburbs, O'Hare (district 31)"
+        },
+        {
+          "rule": "beat_of_occurrence not a current beat",
+          "action": "flagged",
+          "rows": 84,
+          "detail": "beat_district = null"
+        },
+        {
+          "rule": "polygon district != beat district",
+          "action": "check",
+          "rows": 1107,
+          "detail": "agreement 99.89%"
+        },
+        {
+          "rule": "district taken from beat (no valid coordinates)",
+          "action": "fixed",
+          "rows": 8270,
+          "detail": ""
+        },
+        {
+          "rule": "no district (no coordinates and no valid beat)",
+          "action": "flagged",
+          "rows": 81,
+          "detail": "kept for citywide counts"
+        }
+      ],
+      "stats": {
+        "first_crash_local": "2017-09-01 00:01:00-05:00",
+        "last_crash_local": "2026-11-03 02:12:00-06:00",
+        "in_study_period": 953785,
+        "injury_crashes": 154268,
+        "fatal_crashes": 1092,
+        "geo_valid_share": 0.9917,
+        "district_assigned_share": 0.9999,
+        "beat_polygon_agreement": 0.9989
+      },
+      "warnings": [],
+      "generated_at": "2026-11-26T21:09:07+00:00"
+    },
+    "weather": {
+      "source": "weather",
+      "rows_in": 1683264,
+      "rows_out": 1683132,
+      "rules": [
+        {
+          "rule": "unparseable time",
+          "action": "dropped",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "duplicate (district, hour)",
+          "action": "dropped",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "temperature_2m outside [-45, 50]",
+          "action": "nulled",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "relative_humidity_2m outside [0, 100]",
+          "action": "nulled",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "precipitation outside [0, 150]",
+          "action": "nulled",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "rain outside [0, 150]",
+          "action": "nulled",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "snowfall outside [0, 50]",
+          "action": "nulled",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "snow_depth outside [0, 5]",
+          "action": "nulled",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "wind_speed_10m outside [0, 200]",
+          "action": "nulled",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "wind_gusts_10m outside [0, 250]",
+          "action": "nulled",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "cloud_cover outside [0, 100]",
+          "action": "nulled",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "weather_code not a WMO code",
+          "action": "nulled",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "trailing hours not yet published (ERA5 lag)",
+          "action": "dropped",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "hours missing from the API response",
+          "action": "info",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "gaps <= 3 h interpolated",
+          "action": "imputed",
+          "rows": 0,
+          "detail": "rows with any imputed value"
+        },
+        {
+          "rule": "gaps > 3 h left missing",
+          "action": "flagged",
+          "rows": 0,
+          "detail": ""
+        }
+      ],
+      "stats": {
+        "districts": 22,
+        "first_hour_utc": "2018-03-01 06:00:00+00:00",
+        "last_hour_utc": "2026-11-21 23:00:00+00:00",
+        "distinct_era5_cells": 10
+      },
+      "warnings": [],
+      "generated_at": "2026-11-26T21:13:15+00:00"
+    },
+    "roads": {
+      "source": "roads",
+      "rows_in": 79614,
+      "rows_out": 79614,
+      "rules": [
+        {
+          "rule": "duplicate edges (u, v, key)",
+          "action": "dropped",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "zero-length edges",
+          "action": "dropped",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "self-loop edges",
+          "action": "info",
+          "rows": 86,
+          "detail": "kept (cul-de-sac loops are real roads)"
+        },
+        {
+          "rule": "lanes outside 1..12 or fractional",
+          "action": "nulled",
+          "rows": 1,
+          "detail": ""
+        },
+        {
+          "rule": "maxspeed outside 5..75 mph",
+          "action": "nulled",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "maxspeed missing (OSM tag absent)",
+          "action": "info",
+          "rows": 72622,
+          "detail": ""
+        },
+        {
+          "rule": "edges outside the city polygon",
+          "action": "dropped",
+          "rows": 0,
+          "detail": ""
+        }
+      ],
+      "stats": {
+        "nodes": 30463,
+        "edges": 79614,
+        "total_km": 10592.5,
+        "km_by_class": {
+          "residential": 6585.60009765625,
+          "secondary": 1725.199951171875,
+          "tertiary": 1327.300048828125,
+          "motorway": 281.70001220703125,
+          "primary": 258.8999938964844,
+          "motorway_link": 183.8000030517578,
+          "unclassified": 155.0,
+          "trunk": 31.700000762939453,
+          "busway": 9.300000190734863,
+          "secondary_link": 9.100000381469727
+        }
+      },
+      "warnings": [],
+      "generated_at": "2026-11-26T21:13:49+00:00"
+    },
+    "traffic": {
+      "source": "traffic",
+      "rows_in": 10776684,
+      "rows_out": 2069498,
+      "rules": [
+        {
+          "rule": "exact duplicate rows",
+          "action": "dropped",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "unparseable time / region",
+          "action": "dropped",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "duplicate (region, time)",
+          "action": "dropped",
+          "rows": 0,
+          "detail": "last record kept"
+        },
+        {
+          "rule": "DST-ambiguous/nonexistent tracker times",
+          "action": "fixed",
+          "rows": 1276,
+          "detail": "ambiguous -> first occurrence, nonexistent -> shifted forward"
+        },
+        {
+          "rule": "speed <= 0 (no estimate)",
+          "action": "nulled",
+          "rows": 896315,
+          "detail": ""
+        },
+        {
+          "rule": "speed > 80 mph (sensor/estimation error)",
+          "action": "nulled",
+          "rows": 2570,
+          "detail": ""
+        },
+        {
+          "rule": "region-hours without a valid speed",
+          "action": "imputed",
+          "rows": 274040,
+          "detail": "region median of: same hour + weekday 261298, same hour, any weekday 6796, region median 5946; was_imputed = 1"
+        }
+      ],
+      "stats": {
+        "raw_chunks": 105,
+        "regions": 29,
+        "first_hour_utc": "2018-03-09 21:00:00+00:00",
+        "last_hour_utc": "2026-04-30 06:00:00+00:00",
+        "observed_share": 0.8676,
+        "longest_gap_hours": 2392,
+        "gaps_longer_than_24h": 613,
+        "regions_with_geometry": 29
+      },
+      "warnings": [],
+      "generated_at": "2026-11-26T23:24:25+00:00"
+    },
+    "taxi": {
+      "source": "taxi",
+      "rows_in": 7632549,
+      "rows_out": 5852616,
+      "rules": [
+        {
+          "rule": "exact duplicate rows",
+          "action": "dropped",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "unparseable time stamp",
+          "action": "dropped",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "duplicate (side, area, 15-min slot) across chunks",
+          "action": "fixed",
+          "rows": 0,
+          "detail": "summed"
+        },
+        {
+          "rule": "non-positive trip count",
+          "action": "dropped",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "trips with unknown community area",
+          "action": "dropped",
+          "rows": 4244483,
+          "detail": "5.7% of trips (outside Chicago or masked for privacy)"
+        },
+        {
+          "rule": "community area outside 1..77",
+          "action": "dropped",
+          "rows": 0,
+          "detail": ""
+        },
+        {
+          "rule": "DST-ambiguous/nonexistent 15-min slots",
+          "action": "fixed",
+          "rows": 590,
+          "detail": "ambiguous -> first occurrence, nonexistent -> shifted forward"
+        },
+        {
+          "rule": "hours with zero trips citywide",
+          "action": "flagged",
+          "rows": 8,
+          "detail": "possible feed outage; city_feed_gap = 1"
+        }
+      ],
+      "stats": {
+        "pickup_chunks": 420,
+        "first_hour_utc": "2018-03-01 06:00:00+00:00",
+        "last_hour_utc": "2026-11-01 05:00:00+00:00",
+        "total_pickups": 69708432,
+        "median_daily_pickups": 18176,
+        "days_below_10pct_of_median": 30
+      },
+      "warnings": [],
+      "generated_at": "2026-11-26T23:24:25+00:00"
+    }
+  }
+}
