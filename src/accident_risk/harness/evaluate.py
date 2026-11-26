@@ -110,7 +110,10 @@ def default_breakdowns(X: pd.DataFrame) -> dict[str, pd.Series]:
 
 
 def pr_curve_points(y: np.ndarray, p: np.ndarray, n: int = 200) -> dict:
+    """Operating points of the PR curve in increasing recall, without sklearn's synthetic
+    (recall 0, precision 1) end point; plot as a step function (as average precision integrates)."""
     prec, rec, _ = precision_recall_curve(np.asarray(y, dtype=int), np.asarray(p, dtype=float))
+    prec, rec = prec[:-1][::-1], rec[:-1][::-1]
     idx = np.unique(np.linspace(0, len(prec) - 1, min(n, len(prec))).astype(int))
     return {"precision": prec[idx].round(5).tolist(), "recall": rec[idx].round(5).tolist()}
 

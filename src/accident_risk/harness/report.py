@@ -107,7 +107,8 @@ def _figures(runs: list[dict], out: Path) -> list[str]:
         fig, ax = plt.subplots(figsize=(7, 5))
         for i, s in enumerate(ss):
             pr = json.loads((s["_dir"] / "pr_curve_test.json").read_text())
-            ax.plot(pr["recall"], pr["precision"], color=PALETTE[i % len(PALETTE)], linewidth=2,
+            ax.step([0.0, *pr["recall"]], [pr["precision"][0], *pr["precision"]], where="pre",
+                    color=PALETTE[i % len(PALETTE)], linewidth=2,
                     label=f"{s['params']['model']} (PR-AUC {s['test']['pr_auc']:.3f})")
         ax.axhline(base, color="#999", linestyle="--", linewidth=1, label=f"base rate {base:.3f}")
         ax.set_xlim(0, 1)
@@ -138,11 +139,15 @@ def _figures(runs: list[dict], out: Path) -> list[str]:
         files.append(str(f))
         # per-district PR-AUC
         fig, ax = plt.subplots(figsize=(9, 4))
-        for i, s in enumerate(ss):
+        lines: dict[tuple, tuple[pd.DataFrame, list[str]]] = {}  # identical curves share one line
+        for s in ss:
             b = pd.read_csv(s["_dir"] / "breakdown_test.csv")
             b = b[b["dimension"] == "district"].astype({"group": int}).sort_values("group")
+            lines.setdefault(tuple(b["pr_auc"].round(6)), (b, []))[1].append(s["params"]["model"])
+        for i, (b, names) in enumerate(lines.values()):
+            label = " = ".join(names) + (" (constant per district = district base rate)" if len(names) > 1 else "")
             ax.plot(b["group"].astype(str), b["pr_auc"], marker="o", color=PALETTE[i % len(PALETTE)],
-                    linewidth=1.5, label=s["params"]["model"])
+                    linewidth=1.5, label=label)
         _style(ax, f"Test PR-AUC per police district: {target}, {h} h", "district", "PR-AUC")
         ax.legend(frameon=False, fontsize=9)
         f = out / f"district_pr_auc_{target}_h{h}.png"

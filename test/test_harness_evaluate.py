@@ -85,3 +85,12 @@ def test_evaluate_freezes_threshold_and_cuts_on_validation():
     # frozen cuts: with lower test predictions, fewer test rows reach Critical
     assert r["levels_test"].set_index("level").loc["Critical", "share_rows"] < 0.05
     assert set(r["breakdown_test"]["dimension"]) == {"district", "hour", "day_type", "weather"}
+
+
+def test_pr_curve_points_increasing_recall_without_synthetic_point():
+    from accident_risk.harness.evaluate import pr_curve_points
+    pts = pr_curve_points(np.array([1, 0, 1, 0]), np.full(4, 0.5))   # constant model: one operating point
+    assert pts == {"precision": [0.5], "recall": [1.0]}
+    y, p = _data(2000)
+    r = pr_curve_points(y, p)["recall"]
+    assert r == sorted(r)

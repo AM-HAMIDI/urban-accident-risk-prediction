@@ -1,0 +1,5 @@
+{
+  "model": "historical_rate",
+  "n_features": 51,
+  "prior_strength": 20.0
+}
