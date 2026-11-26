@@ -9,8 +9,8 @@ Phase numbers refer to `doc/project_phasing.pdf`.
 | Layer | Phases | Branch | Status |
 |---|---|---|---|
 | Data (acquire, clean, update) | P0–P3 | `dataset` → merged into `main` | **done**, open items below |
-| Align and build features | P4 | `harness` | in progress |
-| Test harness | P5 | `harness` | in progress |
+| Align and build features | P4 | `harness` | **done**, open items below |
+| Test harness | P5 | `harness` | **done**, open items below |
 | Baselines (LR, XGBoost) | P6 | `models-base` | not started |
 | Advanced models (LSTM, T-GCN, STGCN, GSNet reference) | P7 | `models-deep` | not started |
 | Model selection | P8 | `selection` | not started |
@@ -44,29 +44,41 @@ Open items:
 - [ ] **Owner review** of `reports/data_report.html` and `reports/data_quality/quality_report.md`
       (the review gate in the phasing plan).
 
-## 2. Feature layer (P4), in progress on `harness`
+## 2. Feature layer (P4), done (`doc/harness_layer.md`)
 
-- [ ] Crash → district (point-in-polygon, already in clean data) and crash → nearest road segment.
-- [ ] Traffic Tracker regions → districts by area-weighted overlap.
-- [ ] Taxi community areas → districts by area-weighted overlap.
-- [ ] 22 × hour grid with calendar, history lags (1 h, 24 h, 168 h, 7-day mean), neighbour 24 h
-      count, road, traffic, taxi and weather features.
-- [ ] Targets: any crash and injury crash for h ∈ {1, 3, 24}.
-- [ ] Leakage tests (features use only the past; targets only the future).
+Done: crash → district / nearest road, area-weighted traffic and taxi alignment, road statistics,
+22 × hour grid with 51 features in 7 groups, targets for any / injury × 1 / 3 / 24 h, feature
+checks, leakage tests.
+
+Open items:
+
+- [ ] **24 h horizon is degenerate.** `y_any_h24` is positive in 99.95 % of district-hours and
+      `y_injury_h24` in 84 %. Decide in P8: drop it, use a count threshold, or predict at beat
+      level.
+- [ ] **Weather as a perfect forecast.** Training uses the ERA5 value of the predicted hour; the
+      API must use a forecast source. Quantify the optimism with a forecast-noise ablation (P8).
+- [ ] **Traffic after 2026-04-30** is missing upstream. Live predictions need a replacement
+      source, or must run with `traffic_available = 0`.
 - [ ] Holidays: US federal holidays only; Chicago-specific events (marathon, parades) are not
       modelled.
+- [ ] Optional features not built yet: crash counts per road class near the hour (from
+      `crash_roads.parquet`), sunrise / sunset (darkness), school calendar.
 
-## 3. Test harness (P5), in progress on `harness`
+## 3. Test harness (P5), done (`doc/harness_layer.md`)
 
-- [ ] Chronological split (train Mar 2018 – Dec 2023, validation 2024, test 2025) with an
-      *h*-hour gap.
-- [ ] Rolling-origin folds (3).
-- [ ] Adapter interface (`fit`, `predict_proba`) and a model registry.
-- [ ] One evaluator: PR-AUC, ROC-AUC, Brier, Precision / Recall / F1 at a validation-chosen
-      threshold, risk levels with thresholds frozen on validation, breakdown by district / hour /
-      weekday / weather.
-- [ ] Experiment tracking (MLflow, with a local fallback).
-- [ ] Reference run with the trivial historical-rate model.
+Done: chronological split with h-hour purge, 3 rolling-origin folds, adapter interface + registry,
+train-only preprocessor, reference models (`prior`, `district_rate`, `historical_rate`), single
+evaluator (PR-AUC, ROC-AUC, Brier, P/R/F1 at a validation threshold, frozen risk levels,
+breakdowns), MLflow + local tracking, comparison report, CLI.
+
+Open items:
+
+- [ ] Window / tensor helpers for the sequence and graph adapters (`[k × F]` windows,
+      `[T × 22 × F]` tensors with look-back context across period boundaries); build them with
+      the first deep adapter in P7.
+- [ ] Significance of differences between models (e.g. a block bootstrap over weeks for the
+      PR-AUC gap), to support the 0.02 selection rule in P8.
+- [ ] Probability calibration check (reliability curve) in the report.
 
 ## 4. Baselines (P6)
 

@@ -30,8 +30,8 @@ review gate per phase) is in `doc/project_phasing.pdf`.
 | Phase | Layer | Status | Documentation |
 |---|---|---|---|
 | P0–P3 | Data: acquire 5 sources, clean, verify, update and archive | **done** (merged into `main`) | [`doc/dataset_layer.md`](doc/dataset_layer.md) |
-| P4 | Align and build features | in progress (`harness` branch) | — |
-| P5 | Test harness | in progress (`harness` branch) | — |
+| P4 | Align and build features: 22 × hour table, 51 features, 6 targets | **done** (`harness` branch) | [`doc/harness_layer.md`](doc/harness_layer.md) |
+| P5 | Test harness: split + folds, adapters, single evaluator, MLflow, reference models | **done** (`harness` branch) | [`doc/harness_layer.md`](doc/harness_layer.md) |
 | P6–P8 | Baselines, advanced models, selection | planned | — |
 | P9–P12 | API, dashboard, packaging, Tehran transfer | planned | — |
 
@@ -47,11 +47,15 @@ src/accident_risk/        Python package
   clean.py                Phase 2: cleaning rules per source, quality log
   validate.py             Phase 2: data checks (duplicates, coordinates, grids, domains, checksums)
   pipeline.py             dataset_provider_pipeline, updater, archive / prune / restore
+  align.py                Phase 4: sources -> districts (area-weighted), road stats, crash -> road
+  features.py             Phase 4: district x hour feature table, targets, feature checks
+  harness/                Phase 5: split, adapters, evaluate, tracking, runner, report
   visualize.py, quality.py  figures, HTML and Markdown reports
   cli.py                  `accident-risk` command line
 test/                     unit tests, updater tests, data tests on dataset/clean
 dataset/                  raw/, clean/, archive/ (git-ignored, rebuilt by the CLI)
-reports/                  data quality report, figures, data_report.html
+reports/                  data quality report, figures, data_report.html, harness/ (model comparison)
+mlruns/                   MLflow tracking store (git-ignored)
 doc/                      design, phasing plan, layer documents, remaining work
 ```
 
@@ -92,6 +96,21 @@ are deleted, but the newest archive of each source is always kept.
 
 Details of every source, cleaning rule (with affected row counts), check and limitation are in
 [`doc/dataset_layer.md`](doc/dataset_layer.md).
+
+## Features and test harness
+
+```bash
+accident-risk features                   # align sources to districts, build dataset/features/district_hour.parquet, check it
+accident-risk harness models             # registered model adapters
+accident-risk harness run -m historical_rate -t any -t injury -H 1 -H 3 --folds
+accident-risk harness report             # reports/harness/comparison.md + PR curves, risk levels, per-district PR-AUC
+mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db   # browse the tracked runs
+```
+
+A new model is one adapter class (`fit`, `predict_proba`) registered in
+`src/accident_risk/harness/adapters.py`. The harness gives every model the same rows, split,
+threshold rule, frozen risk levels and metrics. Details and the reference results are in
+[`doc/harness_layer.md`](doc/harness_layer.md).
 
 ## Tests
 
