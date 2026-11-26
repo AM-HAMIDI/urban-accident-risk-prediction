@@ -1,40 +1,101 @@
-# Tehran accident risk prediction model
+# Intelligent urban accident risk prediction
 
-## Dataset fields: 
-"CRASH_RECORD_ID","CRASH_DATE_EST_I","CRASH_DATE","POSTED_SPEED_LIMIT","TRAFFIC_CONTROL_DEVICE","DEVICE_CONDITION","WEATHER_CONDITION","LIGHTING_CONDITION","FIRST_CRASH_TYPE","TRAFFICWAY_TYPE","LANE_CNT","ALIGNMENT","ROADWAY_SURFACE_COND","ROAD_DEFECT","REPORT_TYPE","CRASH_TYPE","INTERSECTION_RELATED_I","NOT_RIGHT_OF_WAY_I","HIT_AND_RUN_I","DAMAGE","DATE_POLICE_NOTIFIED","PRIM_CONTRIBUTORY_CAUSE","SEC_CONTRIBUTORY_CAUSE","STREET_NO","STREET_DIRECTION","STREET_NAME","BEAT_OF_OCCURRENCE","PHOTOS_TAKEN_I","STATEMENTS_TAKEN_I","DOORING_I","WORK_ZONE_I","WORK_ZONE_TYPE","WORKERS_PRESENT_I","NUM_UNITS","CRASH_MONTH","MOST_SEVERE_INJURY","INJURIES_TOTAL","INJURIES_FATAL","INJURIES_INCAPACITATING","INJURIES_NON_INCAPACITATING","INJURIES_REPORTED_NOT_EVIDENT","INJURIES_NO_INDICATION","INJURIES_UNKNOWN","CRASH_HOUR","CRASH_DAY_OF_WEEK","IDOT_CONTROL_NO","LATITUDE","LONGITUDE","LOCATION"
- 
-## Dataset layer (Phases 1-3)
+This system predicts, for every police district and every hour, the **probability of a traffic
+crash in the next 1, 3 or 24 hours**. The probability is the risk score. It is mapped to four risk
+levels (Low, Medium, High, Critical), served through a REST API and shown on a district map.
 
-Plan: `doc/project_phasing.pdf`. City settings and source IDs: `config/config.yaml`.
+**Chicago** is the reference city because all the data needed is open, hourly and long-running.
+Every city-specific value lives in `config/config.yaml`, so the pipeline can later be moved to
+**Tehran**.
+
+## Architecture
+
+```
+ Crashes   22 districts   Road network   Traffic (tracker + taxi)   Weather (ERA5)
+    \           |              |                  |                      /
+     ------------------------------------------------------------------
+  1  Ingest and clean     duplicates, invalid coordinates, time zones, severity, gap filling
+  2  Align and features   district join, road matching, district x hour grid, lags, neighbours
+     Dataset              one row per district-hour, versioned Parquet, chronological split
+  3  Test harness         adapters (LR, XGBoost, LSTM, T-GCN, STGCN) + one evaluator, MLflow
+  4  Model selection      best test PR-AUC; the simpler model wins if the gap is < 0.02
+     FastAPI REST API  <-- HTTP/JSON -->  Streamlit dashboard (22-district map, ranking, trends)
+```
+
+The full design is in `doc/accident_risk_design.pdf`, and the build order (one branch and one
+review gate per phase) is in `doc/project_phasing.pdf`.
+
+## Status
+
+| Phase | Layer | Status | Documentation |
+|---|---|---|---|
+| P0–P3 | Data: acquire 5 sources, clean, verify, update and archive | **done** (merged into `main`) | [`doc/dataset_layer.md`](doc/dataset_layer.md) |
+| P4 | Align and build features | in progress (`harness` branch) | — |
+| P5 | Test harness | in progress (`harness` branch) | — |
+| P6–P8 | Baselines, advanced models, selection | planned | — |
+| P9–P12 | API, dashboard, packaging, Tehran transfer | planned | — |
+
+Open items for every layer, and the final verification checklist, are in
+[`doc/REMAINING.md`](doc/REMAINING.md).
+
+## Repository layout
+
+```
+config/config.yaml        city, study period, source IDs, update periods, archive retention
+src/accident_risk/        Python package
+  sources.py              Phase 1: downloaders (Socrata, OSMnx, Open-Meteo), resumable + versioned
+  clean.py                Phase 2: cleaning rules per source, quality log
+  validate.py             Phase 2: data checks (duplicates, coordinates, grids, domains, checksums)
+  pipeline.py             dataset_provider_pipeline, updater, archive / prune / restore
+  visualize.py, quality.py  figures, HTML and Markdown reports
+  cli.py                  `accident-risk` command line
+test/                     unit tests, updater tests, data tests on dataset/clean
+dataset/                  raw/, clean/, archive/ (git-ignored, rebuilt by the CLI)
+reports/                  data quality report, figures, data_report.html
+doc/                      design, phasing plan, layer documents, remaining work
+```
+
+## Setup
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt && pip install -e .
-# optional: SOCRATA_APP_TOKEN=... in .env (higher rate limit on data.cityofchicago.org)
+# optional: put SOCRATA_APP_TOKEN=... in .env for a higher rate limit on data.cityofchicago.org
 ```
 
-| source     | upstream                                                   | clean output                                  |
-|------------|------------------------------------------------------------|-----------------------------------------------|
-| boundaries | Socrata `24zt-jpfn`, `n9it-hstw`, `igwz-8jzy`              | districts, district_adjacency, beats, community_areas |
-| crashes    | Socrata `85ca-t3if` (or the local export in `dataset/`)    | crashes.parquet                               |
-| roads      | OpenStreetMap via OSMnx (Overpass)                         | roads_edges, roads_nodes                      |
-| traffic    | Socrata `kf7e-cur8` (Traffic Tracker, region congestion)   | traffic_region_hour, traffic_regions          |
-| taxi       | Socrata `wrvz-psew` (2013-23), `ajtu-isnz` (2024-)         | taxi_area_hour                                |
-| weather    | Open-Meteo ERA5 archive API at district centroids          | weather_district_hour                         |
+## Data layer
+
+| Source | Upstream | Clean output |
+|---|---|---|
+| boundaries | Socrata `24zt-jpfn`, `n9it-hstw`, `igwz-8jzy` | districts, district_adjacency, beats, community_areas |
+| crashes | Socrata `85ca-t3if` (or a local export placed in `dataset/`) | crashes |
+| roads | OpenStreetMap via OSMnx (Overpass) | roads_edges, roads_nodes |
+| traffic | Socrata `kf7e-cur8` (Traffic Tracker, congestion by region) | traffic_region_hour, traffic_regions |
+| taxi | Socrata `wrvz-psew` (2013–23), `ajtu-isnz` (2024–) | taxi_area_hour |
+| weather | Open-Meteo ERA5 archive API at the district centroids | weather_district_hour |
 
 ```bash
 accident-risk build                 # dataset_provider_pipeline: fetch missing sources, clean, validate, report
 accident-risk validate              # run every data check on dataset/clean
 accident-risk report                # figures in reports/figures + reports/data_report.html
-accident-risk update                # get newer upstream versions of sources whose update period passed
-accident-risk update --check-only   # only say which sources have updates
+accident-risk update                # rebuild sources that changed upstream and whose update period has passed
+accident-risk update --check-only   # only report which sources have updates
 accident-risk update -s crashes --ignore-period
-accident-risk status --remote       # local vs upstream versions
+accident-risk status --remote       # local vs. upstream versions
 accident-risk archives | prune [--dry-run] | restore dataset/archive/<zip>
-pytest                              # unit tests + data tests on the cleaned datasets (pytest -m data)
 ```
 
-Updates are built in a staging folder and only replace the current version when every
+Updates are built in a staging directory and replace the current version only when every
 validation check passes. The replaced version is zipped to
-`dataset/archive/<source>_<YYYYMMDD>_v<N>.zip`. Zips older than `archive.outdated_after_days`
-are deleted, but the newest one of each source is always kept.
+`dataset/archive/<source>_<YYYYMMDD>_v<N>.zip`. Archives older than `archive.outdated_after_days`
+are deleted, but the newest archive of each source is always kept.
+
+Details of every source, cleaning rule (with affected row counts), check and limitation are in
+[`doc/dataset_layer.md`](doc/dataset_layer.md).
+
+## Tests
+
+```bash
+pytest              # everything
+pytest -m data      # only the checks on the cleaned datasets (skipped when not built)
+```
