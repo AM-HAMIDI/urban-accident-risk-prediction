@@ -29,9 +29,9 @@ review gate per phase) is in `doc/project_phasing.pdf`.
 
 | Phase | Layer | Status | Documentation |
 |---|---|---|---|
-| P0–P3 | Data: acquire 5 sources, clean, verify, update and archive | **done** (merged into `main`) | [`doc/dataset_layer.md`](doc/dataset_layer.md) |
-| P4 | Align and build features: 22 × hour table, 51 features, 6 targets | **done** (`harness` branch) | [`doc/harness_layer.md`](doc/harness_layer.md) |
-| P5 | Test harness: split + folds, adapters, single evaluator, MLflow, reference models | **done** (`harness` branch) | [`doc/harness_layer.md`](doc/harness_layer.md) |
+| P0–P3 | Data: acquire 5 sources, clean, verify, update and archive | **done** (merged into `main`) | [`doc/layers/dataset_layer.md`](doc/layers/dataset_layer.md) |
+| P4 | Align and build features: 22 × hour table, 51 features, 6 targets | **done** (`harness` branch) | [`doc/layers/harness_layer.md`](doc/layers/harness_layer.md) |
+| P5 | Test harness: split + folds, adapters, single evaluator, MLflow, reference models | **done** (`harness` branch) | [`doc/layers/harness_layer.md`](doc/layers/harness_layer.md) |
 | P6–P8 | Baselines, advanced models, selection | planned | — |
 | P9–P12 | API, dashboard, packaging, Tehran transfer | planned | — |
 
@@ -95,7 +95,7 @@ validation check passes. The replaced version is zipped to
 are deleted, but the newest archive of each source is always kept.
 
 Details of every source, cleaning rule (with affected row counts), check and limitation are in
-[`doc/dataset_layer.md`](doc/dataset_layer.md).
+[`doc/layers/dataset_layer.md`](doc/layers/dataset_layer.md).
 
 ## Features and test harness
 
@@ -110,7 +110,7 @@ mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db   # browse the tracked 
 A new model is one adapter class (`fit`, `predict_proba`) registered in
 `src/accident_risk/harness/adapters.py`. The harness gives every model the same rows, split,
 threshold rule, frozen risk levels and metrics. Details and the reference results are in
-[`doc/harness_layer.md`](doc/harness_layer.md).
+[`doc/layers/harness_layer.md`](doc/layers/harness_layer.md).
 
 ## Tests
 

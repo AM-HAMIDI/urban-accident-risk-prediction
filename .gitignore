@@ -1,11 +1,11 @@
 dataset/
 # LaTeX build artefacts
-doc/*.aux
-doc/*.log
-doc/*.out
-doc/*.fls
-doc/*.fdb_latexmk
-doc/*.synctex.gz
+doc/**/*.aux
+doc/**/*.log
+doc/**/*.out
+doc/**/*.fls
+doc/**/*.fdb_latexmk
+doc/**/*.synctex.gz
 
 # Python
 .venv/

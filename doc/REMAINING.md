@@ -44,7 +44,7 @@ Open items:
 - [ ] **Owner review** of `reports/data_report.html` and `reports/data_quality/quality_report.md`
       (the review gate in the phasing plan).
 
-## 2. Feature layer (P4), done (`doc/harness_layer.md`)
+## 2. Feature layer (P4), done (`doc/layers/harness_layer.md`)
 
 Done: crash → district / nearest road, area-weighted traffic and taxi alignment, road statistics,
 22 × hour grid with 51 features in 7 groups, targets for any / injury × 1 / 3 / 24 h, feature
@@ -64,7 +64,7 @@ Open items:
 - [ ] Optional features not built yet: crash counts per road class near the hour (from
       `crash_roads.parquet`), sunrise / sunset (darkness), school calendar.
 
-## 3. Test harness (P5), done (`doc/harness_layer.md`)
+## 3. Test harness (P5), done (`doc/layers/harness_layer.md`)
 
 Done: chronological split with h-hour purge, 3 rolling-origin folds, adapter interface + registry,
 train-only preprocessor, reference models (`prior`, `district_rate`, `historical_rate`), single
