@@ -32,13 +32,17 @@ def cfg(tmp_path):
     p = 0.05 + 0.1 * (df["district"] == 3) + 0.3 * df["hour"].between(16, 18) + 0.1 * df["w_is_wet"]
     df["n_any"] = (rng.random(len(df)) < p).astype("int16")
     df["y_any_h1"] = pd.array(df["n_any"] > 0, dtype="Int8")
+    ahead = df.groupby("district")["n_any"].transform(lambda s: s[::-1].rolling(3).max()[::-1])
+    df["y_any_h3"] = pd.array(ahead, dtype="Float64").astype("Int8")
     out = cfg_dir = c.paths.features
     cfg_dir.mkdir(parents=True)
     df.to_parquet(out / "district_hour.parquet", index=False)
     write_json(out / "feature_meta.json", {"version": 1, "groups": {"calendar": ["hour", "dow", "is_weekend"],
                                                                     "weather": ["w_is_wet"], "other": ["x1"]},
-                                           "targets": ["y_any_h1"], "labels": ["n_any"],
+                                           "targets": ["y_any_h1", "y_any_h3"], "labels": ["n_any"],
                                            "meta": ["district", "hour_utc"]})
+    c.paths.clean.mkdir(parents=True)                                    # 1 - 2 - 3, each border listed once
+    pd.DataFrame({"district": [1, 2], "neighbour": [2, 3]}).to_parquet(c.paths.clean / "district_adjacency.parquet")
     return c
 
 
@@ -87,5 +91,97 @@ def test_report_over_runs(cfg):
     t = pd.read_csv(cfg.paths.harness / "comparison.csv")
     assert len(t) == 2 and t.iloc[0]["model"] == "historical_rate"   # sorted by test PR-AUC
     assert "historical_rate" in md.read_text()
-    for f in ("pr_curves_any_h1.png", "risk_levels_any_h1.png", "district_pr_auc_any_h1.png"):
+    for f in ("pr_curves_any_h1.png", "risk_levels_any_h1.png", "district_pr_auc_any_h1.png",
+              "reliability_any_h1.png"):
         assert (cfg.paths.harness / "figures" / f).exists()
+
+
+def test_report_accepts_runs_without_calibration_table(cfg):
+    from accident_risk.harness.report import make_report
+    s = run_experiment(cfg, "prior", "any", 1)
+    (cfg.paths.harness / "runs" / s["run_id"] / "calibration_test.csv").unlink()
+    make_report(cfg)
+    assert not (cfg.paths.harness / "figures" / "reliability_any_h1.png").exists()
+
+
+def test_every_model_keeps_its_own_look():
+    from accident_risk.harness.report import STYLES, style
+    names = [*STYLES, "new_a", "new_b"]
+    looks = {m: style(m, names) for m in names}
+    assert len({tuple(v.values()) for v in looks.values()}) == len(names)
+    assert style("lstm", ["lstm"]) == looks["lstm"]                      # independent of the other models
+
+
+def test_graph_is_symmetric(cfg):
+    from accident_risk.harness.runner import load_graph
+    districts, a = load_graph(cfg)
+    assert districts == [1, 2, 3]
+    np.testing.assert_array_equal(a, [[0, 1, 0], [1, 0, 1], [0, 1, 0]])
+
+
+SMALL = {"window": 10, "epochs": 2, "batch_size": 64, "lr": 5e-3, "hours_per_epoch": 1500}
+
+
+@pytest.mark.parametrize("model, horizon", [("lstm", 1), ("tgcn", 3), ("stgcn", 1)])
+def test_sequence_models_run_with_folds_and_history(cfg, monkeypatch, model, horizon):
+    """The look-back window is filled with the hours just before validation, test and every fold."""
+    pytest.importorskip("torch")
+    from accident_risk.models.sequence import SequenceAdapter
+    calls, original, fit = [], SequenceAdapter.predict_proba, SequenceAdapter.fit
+
+    def spy(self, X):
+        calls.append((self.history_, X))
+        return original(self, X)
+
+    def fit_spy(self, X, y, X_val=None, y_val=None):
+        if X_val is not None:
+            calls.append((self.history_, X_val))                         # early stopping reads validation windows
+        return fit(self, X, y, X_val, y_val)
+
+    monkeypatch.setattr(SequenceAdapter, "predict_proba", spy)
+    monkeypatch.setattr(SequenceAdapter, "fit", fit_spy)
+    s = run_experiment(cfg, model, "any", horizon, SMALL, folds=True)
+    assert s["test"]["pr_auc"] > 1.05 * s["test"]["base_rate"]
+    assert len(s["folds"]) == 2 and all(0 < f["pr_auc"] <= 1 for f in s["folds"])
+    assert len(calls) == 1 + 2 + 2                                       # fit, val + test, two folds
+    table = pd.read_parquet(cfg.paths.features / "district_hour.parquet")
+    for history, X in calls:
+        first = X["hour_utc"].iloc[0]
+        assert not [c for c in history if c.startswith(("y_", "n_"))]     # no labels
+        before = table[(table["hour_utc"] < first) & (table["hour_utc"] >= first - pd.Timedelta(hours=9))]
+        assert len(before) == 9 * 3
+        pd.testing.assert_frame_equal(history, before[list(history)].reset_index(drop=True))
+    run_dir = cfg.paths.harness / "runs" / s["run_id"]
+    assert (run_dir / "training_log.csv").exists() and (run_dir / "predictions_test.parquet").exists()
+
+
+def test_model_params_come_from_the_config(cfg):
+    cfg["harness"]["model_params"] = {"historical_rate": {"prior_strength": 5.0}}
+    assert run_experiment(cfg, "historical_rate", "any", 1)["params"]["param_prior_strength"] == 5.0
+    s = run_experiment(cfg, "historical_rate", "any", 1, {"prior_strength": 7.0})     # the call wins
+    assert s["params"]["param_prior_strength"] == 7.0
+
+
+def test_tuning_never_reads_the_test_year(cfg, monkeypatch):
+    pytest.importorskip("xgboost")
+    from accident_risk.models.xgboost import tune as module
+    a = module.tune(cfg, "any", 1, trials=2, train_from="2022-01-01")
+    path = cfg.paths.features / "district_hour.parquet"
+    df = pd.read_parquet(path)
+    late = df["hour_utc"] >= "2022-10-01 05:00"                          # local start of the test period
+    df.loc[late, "y_any_h1"], df.loc[late, "x1"] = 1, 99.0
+    df.to_parquet(path, index=False)
+    assert module.tune(cfg, "any", 1, trials=2, train_from="2022-01-01") == a
+
+
+def test_compare_writes_a_table_the_report_shows(cfg):
+    from accident_risk.harness.report import make_report
+    from accident_risk.harness.significance import compare
+    for m in ("prior", "historical_rate"):
+        run_experiment(cfg, m, "any", 1)
+    t = compare(cfg, "prior", reps=30)
+    assert len(t) == 1 and t.loc[0, "model"] == "historical_rate" and t.loc[0, "ci_low"] > 0
+    assert "Is the difference real?" in make_report(cfg).read_text()
+    run_experiment(cfg, "prior", "any", 1)                               # the stored comparison is now out of date
+    assert "Is the difference real?" not in make_report(cfg).read_text()
+    assert compare(cfg, "xgboost", reps=5).empty                         # no such reference run

@@ -2,7 +2,8 @@
 
 Paired block bootstrap: whole weeks of the test period are drawn with replacement, and both models are
 scored on the same drawn weeks. Weeks keep the dependence between neighbouring hours and districts,
-which drawing single rows would ignore.
+which drawing single rows would ignore. With few weeks the interval is a little too narrow: on simulated pairs
+of equally good models (20 weeks, 60 draws) it missed zero in 9 of 80 cases instead of the nominal 4.
 """
 from __future__ import annotations
 
@@ -35,7 +36,7 @@ def paired_bootstrap(a: pd.DataFrame, b: pd.DataFrame, reps: int = 200, seed: in
 
 def compare(cfg: Config, reference: str, reps: int = 200) -> pd.DataFrame:
     """Every model against ``reference``, per target and horizon, from the latest runs. Written to
-    ``reports/harness/significance.csv``."""
+    ``reports/harness/significance.csv``, which ``harness report`` shows."""
     from .report import latest_runs
     preds = {}
     for s in latest_runs(cfg):
@@ -51,7 +52,8 @@ def compare(cfg: Config, reference: str, reps: int = 200) -> pd.DataFrame:
         for name, (s, f) in sorted(runs.items()):
             if s is not ref[0]:
                 rows.append({"target": target, "horizon_h": h, "model": s["params"]["model"], "run": name,
-                             "reference": reference, **paired_bootstrap(pd.read_parquet(f), b, reps)})
+                             "reference": reference, "run_id": s["run_id"], "reference_run_id": ref[0]["run_id"],
+                             **paired_bootstrap(pd.read_parquet(f), b, reps)})
     t = pd.DataFrame(rows)
     if len(t):
         t.to_csv(cfg.paths.harness / "significance.csv", index=False)

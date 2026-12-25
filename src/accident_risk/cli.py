@@ -104,7 +104,8 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("--model", "-m", action="append")
     sp = msub.add_parser("benchmark", help="train a paper's model on the paper's own data")
     sp.add_argument("--model", "-m", required=True, choices=["tgcn", "stgcn", "gsnet"])
-    sp.add_argument("--epochs", type=int, help="default: the setting documented in models/benchmarks.py")
+    sp.add_argument("--epochs", type=int, help="default: the upstream maximum, see models/benchmarks.py")
+    sp.add_argument("--steps", type=int, help="time steps ahead (tgcn: 15 min each, stgcn: 5 min, gsnet: 1 h)")
 
     a = p.parse_args(argv)
     setup_logging(a.log_level)
@@ -197,9 +198,11 @@ def _harness(cfg, a) -> int:
         from .harness.report import make_report
         print(make_report(cfg))
     elif a.hcmd == "compare":
+        from .harness.report import make_report
         from .harness.significance import compare
         t = compare(cfg, a.reference, a.reps)
         print(t.round(4).to_string(index=False) if len(t) else "no runs with stored predictions")
+        print(make_report(cfg))
     elif a.hcmd == "tune":
         from .models.xgboost.tune import tune
         print(tune(cfg, a.target, a.horizon, a.trials))
@@ -211,7 +214,7 @@ def _models(cfg, a) -> int:
     root = Path(cfg["_base"])
     if a.mcmd == "benchmark":
         from .models.benchmarks import run_benchmark
-        print(run_benchmark(cfg, a.model, a.epochs))
+        print(run_benchmark(cfg, a.model, a.epochs, a.steps))
         return 0
     names = a.model or [d.name for d in fetch.model_dirs()]
     if a.mcmd == "fetch":
