@@ -189,6 +189,13 @@ def test_logistic_regression_coefficients(fitted):
     assert t["hour_16"] > t["hour_3"]
 
 
+def test_logistic_regression_reports_convergence(fitted, data):
+    assert fitted["logistic_regression"].get_params()["converged"]
+    with pytest.warns(Warning, match="converge"):
+        short = build("logistic_regression", max_iter=1).fit(*data["train"])
+    assert not short.get_params()["converged"]
+
+
 def test_xgboost_shap_sums_to_the_model_output(fitted, data):
     import xgboost as xgb
     m, X = fitted["xgboost"], data["test"][0].head(200)

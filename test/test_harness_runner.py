@@ -174,6 +174,22 @@ def test_tuning_never_reads_the_test_year(cfg, monkeypatch):
     assert module.tune(cfg, "any", 1, trials=2, train_from="2022-01-01") == a
 
 
+def test_search_scores_like_a_run_and_never_reads_the_test_year(cfg):
+    pytest.importorskip("torch")
+    from accident_risk.models.search import search
+    setting = {"window": 4, "epochs": 2, "hours_per_epoch": 500, "hidden": 8}
+    a = search(cfg, "lstm", [setting])
+    s = run_experiment(cfg, "lstm", "any", 1, setting)
+    assert a.loc[0, "val_pr_auc"] == pytest.approx(s["val"]["pr_auc"], abs=1e-6)
+    path = cfg.paths.features / "district_hour.parquet"
+    df = pd.read_parquet(path)
+    late = df["hour_utc"] >= "2022-10-01 05:00"
+    df.loc[late, "y_any_h1"], df.loc[late, "x1"] = 1, 99.0
+    df.to_parquet(path, index=False)
+    assert search(cfg, "lstm", [setting]).loc[0, "val_pr_auc"] == a.loc[0, "val_pr_auc"]
+    assert len(pd.read_csv(cfg.paths.harness / "search" / "lstm.csv")) == 2          # every setting is kept
+
+
 def test_compare_writes_a_table_the_report_shows(cfg):
     from accident_risk.harness.report import make_report
     from accident_risk.harness.significance import compare

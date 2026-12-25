@@ -45,3 +45,7 @@ class LogisticRegression(ModelAdapter):
         names = [*self.num_, *self.enc_.get_feature_names_out(self.cat_)]
         t = pd.DataFrame({"feature": names, "coefficient": self.model_.coef_[0]})
         return {"coefficients": t.sort_values("coefficient", key=abs, ascending=False)}
+
+    def get_params(self):
+        n = int(self.model_.n_iter_[0])
+        return {**super().get_params(), "iterations": n, "converged": n < int(self.params["max_iter"])}

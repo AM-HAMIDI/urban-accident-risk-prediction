@@ -14,6 +14,7 @@
     accident-risk harness run --model M [--target T ...] [--horizon H ...] [--folds]
     accident-risk harness models | report | compare       Phase 5: test harness
     accident-risk harness tune [--target T] [--horizon H] [--trials N]    Phase 6: Optuna search for XGBoost
+    accident-risk harness search --model M --setting k=v,k=v ...          Phase 7: settings of a deep model
     accident-risk models verify | fetch [-m NAME]         Phases 6-7: pinned upstream model sources
     accident-risk models benchmark -m NAME                Phase 7: rerun a paper's model on its own data
 
@@ -95,6 +96,11 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--target", "-t", choices=["any", "injury"], default="any")
     sp.add_argument("--horizon", "-H", type=int, default=1)
     sp.add_argument("--trials", type=int, default=20)
+    sp = hsub.add_parser("search", help="score settings of a deep model on the validation year")
+    sp.add_argument("--model", "-m", required=True, choices=["lstm", "tgcn", "stgcn"])
+    sp.add_argument("--setting", "-s", action="append", required=True, help="key=value,key=value (repeatable)")
+    sp.add_argument("--target", "-t", choices=["any", "injury"], default="any")
+    sp.add_argument("--horizon", "-H", type=int, default=1)
 
     mp = sub.add_parser("models", help="Phases 6-7: upstream sources of the learned models")
     msub = mp.add_subparsers(dest="mcmd", required=True)
@@ -166,6 +172,17 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def _params(pairs: list[str]) -> dict:
+    out = {}
+    for kv in pairs:
+        k, v = kv.split("=", 1)
+        try:
+            out[k] = float(v) if "." in v or "e" in v.lower() else int(v)
+        except ValueError:
+            out[k] = v
+    return out
+
+
 def _harness(cfg, a) -> int:
     from .harness.adapters import REGISTRY
     if a.hcmd == "models":
@@ -175,13 +192,7 @@ def _harness(cfg, a) -> int:
     elif a.hcmd == "run":
         from .harness.runner import load_harness_frame, run_experiment
         targets, horizons = a.target or ["any"], a.horizon or [1]
-        params = {}
-        for kv in a.param:
-            k, v = kv.split("=", 1)
-            try:
-                params[k] = float(v) if "." in v or "e" in v.lower() else int(v)
-            except ValueError:
-                params[k] = v
+        params = _params(a.param)
         df, meta = load_harness_frame(cfg, [f"y_{t}_h{h}" for t in targets for h in horizons])
         rows = []
         for m in a.model:
@@ -206,6 +217,10 @@ def _harness(cfg, a) -> int:
     elif a.hcmd == "tune":
         from .models.xgboost.tune import tune
         print(tune(cfg, a.target, a.horizon, a.trials))
+    elif a.hcmd == "search":
+        from .models.search import search
+        t = search(cfg, a.model, [_params(s.split(",")) for s in a.setting], a.target, a.horizon)
+        print(t[["setting", "val_pr_auc", "best_epoch", "epochs_run", "fit_seconds"]].to_string(index=False))
     return 0
 
 
