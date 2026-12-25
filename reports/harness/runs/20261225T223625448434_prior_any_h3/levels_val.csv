@@ -1,0 +1,5 @@
+level,rows,share_rows,no_crash,crash,crash_rate,lift,share_of_crashes
+Low,193204,1.0,56995,136209,0.7050009316577297,1.0,1.0
+Medium,0,0.0,0,0,,,0.0
+High,0,0.0,0,0,,,0.0
+Critical,0,0.0,0,0,,,0.0
