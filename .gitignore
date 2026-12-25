@@ -15,3 +15,9 @@ __pycache__/
 
 # experiment tracking (MLflow sqlite store + artifacts)
 mlruns/
+
+# GSNet has no licence: its code is fetched (accident-risk models fetch), never committed
+src/accident_risk/models/gsnet/upstream/
+
+# per-row test predictions of harness runs (input of `harness compare`)
+reports/harness/runs/*/predictions_test.parquet

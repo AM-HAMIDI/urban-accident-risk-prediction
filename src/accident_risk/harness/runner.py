@@ -40,12 +40,35 @@ def _xy(df: pd.DataFrame, mask: np.ndarray, cols: list[str], ycol: str):
     return df.loc[m, cols].reset_index(drop=True), df.loc[m, ycol].to_numpy(dtype="int8")
 
 
+def _history(df: pd.DataFrame, mask: np.ndarray, cols: list[str], lookback: int) -> pd.DataFrame:
+    """Feature rows of the ``lookback`` hours just before a period. Features of hour t only use data up
+    to t, so this is what a live system would have at that moment; labels are not included."""
+    start = df["hour_utc"].iloc[int(np.argmax(mask))]
+    sel = (df["hour_utc"] >= start - pd.Timedelta(hours=lookback)) & (df["hour_utc"] < start)
+    return df.loc[sel, cols].reset_index(drop=True)
+
+
+def load_graph(cfg: Config) -> tuple[list[int], np.ndarray]:
+    """Districts and their symmetric 0/1 shared-border adjacency."""
+    a = pd.read_parquet(cfg.paths.clean / "district_adjacency.parquet")
+    d = sorted(set(a["district"]) | set(a["neighbour"]))
+    m = pd.crosstab(a["district"], a["neighbour"]).reindex(index=d, columns=d, fill_value=0).to_numpy()
+    return d, ((m + m.T) > 0).astype("float32")
+
+
+def _build(cfg: Config, model: str, feats: list[str], params: dict):
+    adapter = make_adapter(model, feats, **params)
+    if adapter.needs_graph:
+        adapter.set_graph(*load_graph(cfg))
+    return adapter
+
+
 def run_experiment(cfg: Config, model: str, target: str = "any", horizon: int = 1, params: dict | None = None,
                    folds: bool = False, df: pd.DataFrame | None = None, meta: dict | None = None,
                    groups: list[str] | None = None, drop_groups: list[str] | None = None,
                    use_mlflow: bool | None = None, tag: str = "") -> dict:
     """Fit on train, choose threshold / risk cuts on validation, report on test (and folds)."""
-    params = params or {}
+    params = {**(cfg["harness"].get("model_params") or {}).get(model, {}), **(params or {})}
     tz = cfg["city"]["timezone"]
     ycol = f"y_{target}_h{horizon}"
     if df is None or meta is None:
@@ -70,12 +93,17 @@ def run_experiment(cfg: Config, model: str, target: str = "any", horizon: int = 
     LOG.info("harness: %s  train %d / val %d / test %d rows, %d features", name, len(ytr), len(yva), len(yte),
              len(feats))
 
-    adapter = make_adapter(model, feats, **params)
+    adapter = _build(cfg, model, feats, params)
+    k = adapter.lookback
+    if k:
+        adapter.set_history(_history(df, masks["val"], cols, k))
     t0 = time.perf_counter()
     adapter.fit(Xtr, ytr, Xva, yva)
     fit_s = time.perf_counter() - t0
     t0 = time.perf_counter()
     p_val = adapter.predict_proba(Xva)
+    if k:
+        adapter.set_history(_history(df, masks["test"], cols, k))
     p_test = adapter.predict_proba(Xte)
     pred_s = time.perf_counter() - t0
 
@@ -90,6 +118,12 @@ def run_experiment(cfg: Config, model: str, target: str = "any", horizon: int = 
     log.log_table("levels_val", ev["levels_val"])
     log.log_table("levels_test", ev["levels_test"])
     log.log_table("breakdown_test", ev["breakdown_test"])
+    log.log_table("calibration_test", ev["calibration_test"])
+    pd.DataFrame({"district": Xte["district"], "hour_utc": Xte["hour_utc"], "y": yte,
+                  "p": np.asarray(p_test, dtype="float32")}).to_parquet(log.dir / "predictions_test.parquet",
+                                                                          index=False)
+    for tname, table in adapter.tables(Xva).items():
+        log.log_table(tname, table)
     log.log_json("pr_curve_test", ev["pr_curve_test"])
     log.log_json("adapter_params", adapter.get_params())
 
@@ -99,7 +133,10 @@ def run_experiment(cfg: Config, model: str, target: str = "any", horizon: int = 
             fm = f.masks(df["hour_utc"], horizon, tz)
             Xa, ya = _xy(df, fm["train"], cols, ycol)
             Xb, yb = _xy(df, fm["val"], cols, ycol)
-            pb = make_adapter(model, feats, **params).fit(Xa, ya).predict_proba(Xb)
+            fa = _build(cfg, model, feats, params).fit(Xa, ya)
+            if k:
+                fa.set_history(_history(df, fm["val"], cols, k))
+            pb = fa.predict_proba(Xb)
             m = binary_metrics(yb, pb)
             fold_rows.append({"fold": f.name, "val_period": f"{f.periods['val'][0]}..{f.periods['val'][1]}",
                               "rows_train": len(ya), **{k: m[k] for k in ("n", "base_rate", "pr_auc", "roc_auc",

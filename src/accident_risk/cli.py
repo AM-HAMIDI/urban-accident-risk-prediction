@@ -12,7 +12,10 @@
     accident-risk restore    ZIP                          make an archived version current again
     accident-risk features   [--check-only]               Phase 4: alignment + district x hour features
     accident-risk harness run --model M [--target T ...] [--horizon H ...] [--folds]
-    accident-risk harness models | report                 Phase 5: test harness
+    accident-risk harness models | report | compare       Phase 5: test harness
+    accident-risk harness tune [--target T] [--horizon H] [--trials N]    Phase 6: Optuna search for XGBoost
+    accident-risk models verify | fetch [-m NAME]         Phases 6-7: pinned upstream model sources
+    accident-risk models benchmark -m NAME                Phase 7: rerun a paper's model on its own data
 
 (``python -m accident_risk ...`` works the same way.)
 """
@@ -85,6 +88,24 @@ def main(argv: list[str] | None = None) -> int:
     hsub.add_parser("models", help="list registered models")
     hsub.add_parser("report", help="comparison table and PR curves over all logged runs")
 
+    sp = hsub.add_parser("compare", help="weekly block bootstrap of the test PR-AUC gap to a reference model")
+    sp.add_argument("--reference", "-r", default="xgboost")
+    sp.add_argument("--reps", type=int, default=200)
+    sp = hsub.add_parser("tune", help="Optuna search for XGBoost on the validation year")
+    sp.add_argument("--target", "-t", choices=["any", "injury"], default="any")
+    sp.add_argument("--horizon", "-H", type=int, default=1)
+    sp.add_argument("--trials", type=int, default=20)
+
+    mp = sub.add_parser("models", help="Phases 6-7: upstream sources of the learned models")
+    msub = mp.add_subparsers(dest="mcmd", required=True)
+    for c, h in (("verify", "compare every upstream file with its pinned git hash"),
+                 ("fetch", "download missing upstream code and benchmark data")):
+        sp = msub.add_parser(c, help=h)
+        sp.add_argument("--model", "-m", action="append")
+    sp = msub.add_parser("benchmark", help="train a paper's model on the paper's own data")
+    sp.add_argument("--model", "-m", required=True, choices=["tgcn", "stgcn", "gsnet"])
+    sp.add_argument("--epochs", type=int, help="default: the setting documented in models/benchmarks.py")
+
     a = p.parse_args(argv)
     setup_logging(a.log_level)
     cfg = load_config(a.config)
@@ -139,12 +160,16 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if all(c.ok for c in checks) else 1
     elif a.cmd == "harness":
         return _harness(cfg, a)
+    elif a.cmd == "models":
+        return _models(cfg, a)
     return 0
 
 
 def _harness(cfg, a) -> int:
     from .harness.adapters import REGISTRY
     if a.hcmd == "models":
+        from .models import load_adapters
+        load_adapters()
         print(_table([{"model": k, "description": v.description} for k, v in sorted(REGISTRY.items())]))
     elif a.hcmd == "run":
         from .harness.runner import load_harness_frame, run_experiment
@@ -171,7 +196,38 @@ def _harness(cfg, a) -> int:
     elif a.hcmd == "report":
         from .harness.report import make_report
         print(make_report(cfg))
+    elif a.hcmd == "compare":
+        from .harness.significance import compare
+        t = compare(cfg, a.reference, a.reps)
+        print(t.round(4).to_string(index=False) if len(t) else "no runs with stored predictions")
+    elif a.hcmd == "tune":
+        from .models.xgboost.tune import tune
+        print(tune(cfg, a.target, a.horizon, a.trials))
     return 0
+
+
+def _models(cfg, a) -> int:
+    from .models import fetch
+    root = Path(cfg["_base"])
+    if a.mcmd == "benchmark":
+        from .models.benchmarks import run_benchmark
+        print(run_benchmark(cfg, a.model, a.epochs))
+        return 0
+    names = a.model or [d.name for d in fetch.model_dirs()]
+    if a.mcmd == "fetch":
+        for m in names:
+            for f in fetch.fetch(m, root):
+                print("fetched", f)
+    rows = [r for m in names for r in fetch.check(m, root)]
+    summary = {}
+    for r in rows:
+        k = (r["model"], r["kind"], "yes" if r["committed"] else "no (fetched)")
+        summary.setdefault(k, {"ok": 0, "missing": 0, "modified": 0})[r["state"]] += 1
+    print(_table([{"model": m, "kind": k, "in git": c, **v} for (m, k, c), v in summary.items()]))
+    bad = [r for r in rows if r["state"] == "modified" or (r["state"] == "missing" and r["committed"])]
+    for r in bad:
+        print(f"{r['state']}: {r['model']}/{r['file']}")
+    return 1 if bad else 0
 
 
 if __name__ == "__main__":

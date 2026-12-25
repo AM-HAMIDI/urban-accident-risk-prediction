@@ -118,6 +118,14 @@ def pr_curve_points(y: np.ndarray, p: np.ndarray, n: int = 200) -> dict:
     return {"precision": prec[idx].round(5).tolist(), "recall": rec[idx].round(5).tolist()}
 
 
+def calibration_table(y: np.ndarray, p: np.ndarray, bins: int = 10) -> pd.DataFrame:
+    """Reliability curve: mean prediction against observed rate in equally filled bins."""
+    d = pd.DataFrame({"y": np.asarray(y, dtype=float), "p": np.asarray(p, dtype=float)})
+    b = pd.qcut(d["p"].rank(method="dense"), bins, labels=False, duplicates="drop") if d["p"].nunique() > 1 else 0
+    return d.groupby(b if not np.isscalar(b) else np.zeros(len(d), dtype=int)).agg(
+        n=("y", "size"), mean_predicted=("p", "mean"), observed_rate=("y", "mean")).reset_index(drop=True)
+
+
 def evaluate(y_val, p_val, y_test, p_test, X_test: pd.DataFrame, risk_shares: dict) -> dict:
     """Full evaluation of one model: threshold and risk cuts frozen on validation, applied to test."""
     thr = best_f1_threshold(y_val, p_val)
@@ -131,5 +139,6 @@ def evaluate(y_val, p_val, y_test, p_test, X_test: pd.DataFrame, risk_shares: di
         "levels_val": level_table(y_val, lv_val),
         "levels_test": level_table(y_test, lv_test),
         "breakdown_test": breakdown(X_test, y_test, p_test, thr, default_breakdowns(X_test)),
+        "calibration_test": calibration_table(y_test, p_test),
         "pr_curve_test": pr_curve_points(y_test, p_test),
     }

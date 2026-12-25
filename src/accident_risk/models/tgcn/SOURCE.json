@@ -1,0 +1,54 @@
+{
+  "note": "The upstream code executes (models/tgcn.py, utils/graph_conv.py). Authors' repository, PyTorch version.",
+  "sources": [
+    {
+      "repo": "lehaifeng/T-GCN",
+      "commit": "e256572736291433f8fe5c5d432b0100184805d5",
+      "ref": "master",
+      "license": "MIT",
+      "kind": "code",
+      "committed": true,
+      "dest": "upstream",
+      "strip": "T-GCN/T-GCN-PyTorch/",
+      "files": {
+        "LICENSE": "f46aa21002a83e0ad99ee439fd28a3bbec5d9a63",
+        "README.md": "e6536ed041c1bd6a0705d4e1882c36bd5c334d14",
+        "main.py": "802ed731c2b29575b625e3ca5e99a71d98c24026",
+        "models/__init__.py": "2f64953c84dda5dbf8128a60e39bbc1c259501bb",
+        "models/gcn.py": "c88144af2bb01dd804288aa52bfd6d64ba6dea61",
+        "models/gru.py": "493701245aaafb12a06e2e594fd3333a78f0170b",
+        "models/tgcn.py": "3003990b267303ce4b876be5bcfd1b66f0d58be7",
+        "requirements.txt": "06566e37cfa9ede64b63a6868e149d98e258f6e1",
+        "tasks/__init__.py": "7f9395bb98899c00bdd188e8b83ba104d8c30d40",
+        "tasks/supervised.py": "06587686e85520f1c81a0e21c9d66acab0569e90",
+        "utils/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+        "utils/callbacks/__init__.py": "04e474c54d086be8a1c1dda00b9aa18315b32da9",
+        "utils/callbacks/base/__init__.py": "44eaa3ffd670b636f9423bd6d0a4645548ef0c92",
+        "utils/callbacks/base/best_epoch.py": "5cef2f39eda895ad7dfe619bda2e8dbde6cd3947",
+        "utils/callbacks/plot_validation_predictions.py": "21248ca7fc0a236f6764338e16d381b1924794ae",
+        "utils/data/__init__.py": "4b49d9504a9b45d5721b1104e852188ccea0372f",
+        "utils/data/functions.py": "5c678667bfea5da404015db27fef37dfdfb3d681",
+        "utils/data/spatiotemporal_csv_data.py": "a82e8a693bede992b094d2634fe6fe6d77477f1d",
+        "utils/email.py": "18973a93c0b139060aa41992c66f90ae26d60ce4",
+        "utils/graph_conv.py": "a8bc17afb27841c07910a9953ea59c943749bc2c",
+        "utils/logging.py": "b4c4bbbd7f932652fbdb8a21630d5b4d45de13c8",
+        "utils/losses.py": "ba72412552b7a4c4ed1ca6a1927f77d286e4b6dc",
+        "utils/metrics.py": "e941e1db70c6c543c69975f1fa00f200fc3768bd"
+      }
+    },
+    {
+      "repo": "lehaifeng/T-GCN",
+      "commit": "e256572736291433f8fe5c5d432b0100184805d5",
+      "ref": "master",
+      "license": "MIT",
+      "kind": "data",
+      "committed": false,
+      "dest": "upstream",
+      "strip": "T-GCN/T-GCN-PyTorch/",
+      "files": {
+        "data/sz_adj.csv": "b9dd5d9d22f2a8aa65cccd3019c194a8cd088ef7",
+        "data/sz_speed.csv": "9f6331326e34f1e323b84fb91b781250c77a232c"
+      }
+    }
+  ]
+}

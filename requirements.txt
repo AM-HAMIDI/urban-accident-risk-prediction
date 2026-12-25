@@ -20,3 +20,9 @@ alembic>=1.13
 
 # tests
 pytest>=8.0
+
+# learned models (Phases 6-7); CPU torch: pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch>=2.6
+xgboost-cpu>=3.0     # same library as xgboost, without the CUDA dependencies
+optuna>=4.0
+scipy>=1.13

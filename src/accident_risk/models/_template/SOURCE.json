@@ -1,0 +1,16 @@
+{
+  "note": "What executes and what is only kept for reference.",
+  "sources": [
+    {
+      "repo": "owner/name",
+      "ref": "tag or branch",
+      "commit": "full 40-character commit hash",
+      "license": "SPDX name, or 'none stated' (then committed must be false and upstream/ git-ignored)",
+      "kind": "code",
+      "committed": true,
+      "dest": "upstream",
+      "strip": "",
+      "files": {"path/in/repo.py": "git blob hash (git ls-tree <commit>)"}
+    }
+  ]
+}

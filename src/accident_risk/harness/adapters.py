@@ -15,6 +15,8 @@ on the training rows only. :class:`TrainOnlyPreprocessor` does this for tabular 
 
 Reference models (no learning beyond counting) give the floor that every real model must beat:
 ``prior`` (base rate), ``district_rate`` and ``historical_rate`` (district x weekday x hour).
+The learned models live in :mod:`accident_risk.models`, one directory each, and are registered the
+first time a name is not found here.
 """
 from __future__ import annotations
 
@@ -35,6 +37,9 @@ def register(cls: type["ModelAdapter"]) -> type["ModelAdapter"]:
 
 def make_adapter(name: str, features: list[str] | None = None, **params) -> "ModelAdapter":
     if name not in REGISTRY:
+        from ..models import load_adapters
+        load_adapters()
+    if name not in REGISTRY:
         raise KeyError(f"unknown model {name!r}; registered: {sorted(REGISTRY)}")
     return REGISTRY[name](features=features or [], **params)
 
@@ -42,6 +47,8 @@ def make_adapter(name: str, features: list[str] | None = None, **params) -> "Mod
 class ModelAdapter(ABC):
     name: str = ""
     description: str = ""
+    lookback: int = 0          # hours before the first row that the model reads (sequence models)
+    needs_graph: bool = False  # the runner calls set_graph with the district adjacency
 
     def __init__(self, features: list[str] | None = None, **params):
         self.features = list(features or [])
@@ -56,27 +63,62 @@ class ModelAdapter(ABC):
     def predict_proba(self, X: pd.DataFrame) -> np.ndarray:
         ...
 
+    def set_history(self, X: pd.DataFrame | None) -> None:
+        """Feature rows (no labels) of the ``lookback`` hours just before the next frame to predict,
+        or before ``X_val`` when called ahead of ``fit``. Only used when ``lookback > 0``."""
+        self.history_ = X
+
+    def set_graph(self, districts: list[int], adjacency: np.ndarray) -> None:
+        """Symmetric 0/1 matrix of districts that share a border, in ``districts`` order."""
+        self.districts_, self.adjacency_ = list(districts), np.asarray(adjacency, dtype="float32")
+
+    def tables(self, X: pd.DataFrame) -> dict[str, pd.DataFrame]:
+        """Extra tables to log with the run, e.g. feature importance on the rows ``X``."""
+        return {}
+
     def get_params(self) -> dict:
         return {"model": self.name, "n_features": len(self.features), **self.params}
 
 
 class TrainOnlyPreprocessor:
-    """Median imputation + standardisation fitted on the training rows only."""
+    """Median imputation + standardisation fitted on the training rows only. Works column by column,
+    so the full table never exists as a float64 copy."""
 
     def fit(self, X: pd.DataFrame, columns: list[str]) -> "TrainOnlyPreprocessor":
-        a = X[columns].to_numpy(dtype="float64")
         self.columns = list(columns)
-        self.median_ = np.nan_to_num(np.nanmedian(a, axis=0))
-        filled = np.where(np.isnan(a), self.median_, a)
-        self.mean_ = filled.mean(axis=0)
-        std = filled.std(axis=0)
-        self.std_ = np.where(std > 0, std, 1.0)
+        stats = []
+        for c in self.columns:
+            a = X[c].to_numpy(dtype="float64")
+            ok = a[~np.isnan(a)]
+            med = float(np.median(ok)) if len(ok) else 0.0
+            a = np.where(np.isnan(a), med, a)
+            stats.append((med, a.mean(), a.std() or 1.0))
+        self.median_, self.mean_, self.std_ = np.array(stats, dtype="float64").reshape(-1, 3).T
         return self
 
     def transform(self, X: pd.DataFrame) -> np.ndarray:
-        a = X[self.columns].to_numpy(dtype="float64")
-        a = np.where(np.isnan(a), self.median_, a)
-        return ((a - self.mean_) / self.std_).astype("float32")
+        out = np.empty((len(X), len(self.columns)), dtype="float32")
+        for j, c in enumerate(self.columns):
+            a = X[c].to_numpy(dtype="float64")
+            out[:, j] = (np.where(np.isnan(a), self.median_[j], a) - self.mean_[j]) / self.std_[j]
+        return out
+
+
+def time_holdout(X: pd.DataFrame, y: np.ndarray, share: float = 0.1, gap_hours: int = 24):
+    """Split training rows into (fit, holdout) by time, for early stopping when no validation period
+    is given (rolling folds). ``gap_hours`` between the two keeps the target windows apart."""
+    hours = X["hour_utc"].drop_duplicates()
+    cut = hours.iloc[int(len(hours) * (1 - share))]
+    a = (X["hour_utc"] < cut - pd.Timedelta(hours=gap_hours)).to_numpy()
+    b = (X["hour_utc"] >= cut).to_numpy()
+    return X[a].reset_index(drop=True), y[a], X[b].reset_index(drop=True), y[b]
+
+
+def undo_class_weight(p: np.ndarray, w: float) -> np.ndarray:
+    """Probability of a model trained with weight ``w`` on the positives, mapped back to the real class
+    balance. Strictly increasing, so ranking metrics do not change; calibration (Brier) does."""
+    p = np.asarray(p, dtype="float64")
+    return p / (p + w * (1 - p))
 
 
 # --------------------------------------------------------------------------- reference models

@@ -1,0 +1,69 @@
+{
+  "note": "upstream/ executes (PyTorch port); upstream_tf1/ is the paper authors' TensorFlow 1 code, kept for comparison only.",
+  "sources": [
+    {
+      "repo": "hazdzz/STGCN",
+      "commit": "5cfa82c78984fc58fafe4841c35618c6647c4219",
+      "ref": "main",
+      "license": "LGPL-2.1",
+      "kind": "code",
+      "committed": true,
+      "dest": "upstream",
+      "strip": "",
+      "files": {
+        "LICENSE": "8000a6faacf471c537530805ab29523c7732e11a",
+        "README.md": "68d63432915b88fcd384a7008a5216b59abb35a8",
+        "main.py": "23656a748fa0a5f0d50d4dbfc7f29a81485456b9",
+        "model/__init__.py": "ddcebfccd40b06f917887d83f924806b04fcc271",
+        "model/layers.py": "edfd1d35062a21dade0e260bc442f82dce4d48b8",
+        "model/models.py": "a0774c696ea81f9afcd4ac0a4f47457fb0a3a872",
+        "requirements.txt": "9341fd02e0d63eb22a6415ef3beb1056d60d16d0",
+        "script/__init__.py": "d98f780e6b9e2654f1b793ffa403fdcc034007e8",
+        "script/dataloader.py": "9ec0bb75f8e9ae1804500dc76096c99ed50138a1",
+        "script/earlystopping.py": "3eda315b9bd03efe4d32914547c06fb356c1aaf8",
+        "script/opt.py": "eb6c16f036b5fa009428245f3cacdf90f9b67693",
+        "script/utility.py": "97870f0195f8f4abe20e8eca316aff004e76dfd5"
+      }
+    },
+    {
+      "repo": "VeritasYin/STGCN_IJCAI-18",
+      "commit": "4ab75ab69af354d6a0ab86aefa082d389b187127",
+      "ref": "master",
+      "license": "BSD-2-Clause",
+      "kind": "code",
+      "committed": true,
+      "dest": "upstream_tf1",
+      "strip": "",
+      "files": {
+        "LICENSE": "fd5a80b67ecf2086b543b1e37e3fb752ff60d9ad",
+        "README.md": "ef8a2ae8562c5dc01c85d7513b4bae23f5d70371",
+        "data_loader/__init__.py": "7ae360f3ce268470ec83ee55737843f60660019b",
+        "data_loader/data_utils.py": "15f57d81e919839af6e030b80d739ef1349a58e6",
+        "main.py": "bc625db294dabab524d43e28fd56e89339fbf76e",
+        "models/__init__.py": "50656bf4903d67681438ba1f9594e0dbee186ffc",
+        "models/base_model.py": "1c68d2c77d709b615c72de5b9f72bae88555806c",
+        "models/layers.py": "c398273c24eb177e04d6362a4de45eec531150d4",
+        "models/tester.py": "a7d57d7de9d2796d66a97c7ad60cc8c5ded39417",
+        "models/trainer.py": "846f2f8b77704af0b2c94a80363d8f677e87b814",
+        "requirements.txt": "544c39677c497e5cad3fe0a06da7cfbec61de83f",
+        "utils/__init__.py": "7ae360f3ce268470ec83ee55737843f60660019b",
+        "utils/math_graph.py": "9ec41efd7db2ba9d281d110580b543cbca5aa4e1",
+        "utils/math_utils.py": "2990808cad36594c901a4ed8d952a456d626a421"
+      }
+    },
+    {
+      "repo": "hazdzz/STGCN",
+      "commit": "5cfa82c78984fc58fafe4841c35618c6647c4219",
+      "ref": "main",
+      "license": "LGPL-2.1",
+      "kind": "data",
+      "committed": false,
+      "dest": "upstream",
+      "strip": "",
+      "files": {
+        "data/pemsd7-m/adj.npz": "e8b2b43b41dea312e92c00534277d29163d3916f",
+        "data/pemsd7-m/vel.csv": "2a76cb181e8e917c5d9b85891d26614981024fab"
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "note": "The installed library executes; these files are its source at the tested release (the Python files are byte-identical to the installed ones).",
+  "sources": [
+    {
+      "repo": "pytorch/pytorch",
+      "commit": "27e20e8715c941909a0fabc8d9efb408936a04b1",
+      "ref": "v2.16.0",
+      "license": "BSD-3-Clause",
+      "kind": "code",
+      "committed": true,
+      "dest": "upstream",
+      "strip": "",
+      "files": {
+        "LICENSE": "c23172f7aff0254e4f0f163fb2e6e355cbaec5f4",
+        "torch/nn/modules/rnn.py": "977ae60cc7e571d30e7babb80d6b4196dc4c086f"
+      }
+    }
+  ]
+}

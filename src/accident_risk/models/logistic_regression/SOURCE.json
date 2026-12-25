@@ -1,0 +1,19 @@
+{
+  "note": "The installed library executes; these files are its source at the tested release (the Python files are byte-identical to the installed ones).",
+  "sources": [
+    {
+      "repo": "scikit-learn/scikit-learn",
+      "commit": "866c0f51e7560ef0303cbcc5f159df5382ea9e3f",
+      "ref": "1.9.1",
+      "license": "BSD-3-Clause",
+      "kind": "code",
+      "committed": true,
+      "dest": "upstream",
+      "strip": "",
+      "files": {
+        "COPYING": "3d7ee432c15b685eaa654b6abe8f8e3ea8126a8d",
+        "sklearn/linear_model/_logistic.py": "c0072017151f93969b00770feac061e0cfda4748"
+      }
+    }
+  ]
+}
