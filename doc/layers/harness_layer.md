@@ -3,7 +3,7 @@
 *Intelligent urban accident risk prediction — Chicago reference implementation.*
 *Layers 2 (“Align and build features”) and 3 (“Test harness”) of the architecture, phases P4–P5 of
 `doc/project_phasing.pdf`. Branch `harness`.*
-*Status: complete. 97 tests pass, every feature check passes, and the reference models have been
+*Status: complete. 97 tests passed at the end of P5, every feature check passes, and the reference models have been
 run through the harness (build of 2026-11-27).*
 
 ---
@@ -21,8 +21,8 @@ branch contains both layers, in this order:
    adapter interface and registry, the single evaluator, experiment tracking (MLflow) and the
    comparison report. It is validated with three reference models that only count rates.
 
-The real models (logistic regression, XGBoost, LSTM, T-GCN, STGCN) come in P6–P7. Each one is
-just a new adapter; the harness does not change.
+The real models (logistic regression, XGBoost, LSTM, T-GCN, STGCN) come in P6–P7 and are described in
+`doc/layers/models_layer.md`. Each one is just a new adapter.
 
 ---
 
@@ -183,6 +183,21 @@ These three models only count rates. They set the floor that every learned model
   horizon it also draws the test PR curves of all models, the crash rate per frozen risk level,
   and the PR-AUC per district.
 
+### 3.6 Added in P6–P7
+
+* **Hooks for deep models.** An adapter with `lookback > 0` gets the feature rows just before each period
+  (`set_history`, no labels). An adapter with `needs_graph` gets the district adjacency (`set_graph`).
+  `tables` lets a model log extra tables, such as SHAP importance.
+* **Reliability.** Every run writes `calibration_test.csv`: mean prediction against observed crash rate in
+  ten bins. The report draws one figure per target and horizon.
+* **Significance.** `accident-risk harness compare -r xgboost` compares every model with a reference model on
+  the test year. It draws whole weeks with replacement, scores both models on the same weeks, and gives a
+  95 % interval for the PR-AUC difference. It needs `predictions_test.parquet` of both runs, which is not in
+  git, so the runs must be made on the same machine.
+* **Parameters** can be set per model in `config.yaml: harness.model_params`.
+
+These parts are tested on synthetic data. The reference runs below are older and have no reliability table.
+
 ---
 
 ## 4. Reference results (test year 2025)
@@ -221,7 +236,8 @@ The table shows test PR-AUC. Full metrics are in `reports/harness/comparison.md`
 | `test/test_harness_evaluate.py` | metrics against definitions and scikit-learn, optimal F1 threshold, risk-level shares, constant model → Low, level table, breakdowns, frozen threshold and cuts, PR points |
 | `test/test_harness_runner.py` | end-to-end run on a synthetic table: run directory complete, threshold taken from validation, folds, feature-group drop, MLflow logging, comparison report |
 
-The whole suite has **97 tests**, together with the data-layer tests.
+The suite had **97 tests** at the end of P5. The tests added since are listed in
+`doc/layers/models_layer.md`.
 
 ---
 
@@ -235,8 +251,8 @@ The whole suite has **97 tests**, together with the data-layer tests.
   optimistic. A forecast-noise ablation can quantify this.
 * **Traffic after 2026-04-30** is missing upstream. It doesn't affect train, validation or test
   (2018–2025), but live predictions need `traffic_available = 0` handling or a replacement source.
-* **Reference repository checks** (T-GCN, STGCN, GSNet on their own data) are part of P7. The
-  tensor layout and the adjacency (`district_adjacency.parquet`) are ready for them.
+* **Reference repository checks** (T-GCN, STGCN, GSNet on their own data): see
+  `doc/layers/models_layer.md`, section 5.
 
 ## 7. Reproducing
 

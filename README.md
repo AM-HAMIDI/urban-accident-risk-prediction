@@ -32,7 +32,8 @@ review gate per phase) is in `doc/project_phasing.pdf`.
 | P0–P3 | Data: acquire 5 sources, clean, verify, update and archive | **done** (merged into `main`) | [`doc/layers/dataset_layer.md`](doc/layers/dataset_layer.md) |
 | P4 | Align and build features: 22 × hour table, 51 features, 6 targets | **done** (`harness` branch) | [`doc/layers/harness_layer.md`](doc/layers/harness_layer.md) |
 | P5 | Test harness: split + folds, adapters, single evaluator, MLflow, reference models | **done** (`harness` branch) | [`doc/layers/harness_layer.md`](doc/layers/harness_layer.md) |
-| P6–P8 | Baselines, advanced models, selection | planned | — |
+| P6–P7 | Baselines and advanced models: LR, XGBoost, LSTM, T-GCN, STGCN | code and tests done, reproduction checks running; **not yet run on Chicago data** (`models-deep` branch) | [`doc/layers/models_layer.md`](doc/layers/models_layer.md) |
+| P8 | Model selection | planned | — |
 | P9–P12 | API, dashboard, packaging, Tehran transfer | planned | — |
 
 Open items for every layer, and the final verification checklist, are in
@@ -50,6 +51,7 @@ src/accident_risk/        Python package
   align.py                Phase 4: sources -> districts (area-weighted), road stats, crash -> road
   features.py             Phase 4: district x hour feature table, targets, feature checks
   harness/                Phase 5: split, adapters, evaluate, tracking, runner, report
+  models/                 Phases 6-7: one directory per model (upstream source + adapter), benchmarks
   visualize.py, quality.py  figures, HTML and Markdown reports
   cli.py                  `accident-risk` command line
 test/                     unit tests, updater tests, data tests on dataset/clean
@@ -103,14 +105,27 @@ Details of every source, cleaning rule (with affected row counts), check and lim
 accident-risk features                   # align sources to districts, build dataset/features/district_hour.parquet, check it
 accident-risk harness models             # registered model adapters
 accident-risk harness run -m historical_rate -t any -t injury -H 1 -H 3 --folds
+accident-risk harness tune -t any -H 1   # Optuna search for XGBoost on the validation year
+accident-risk harness compare -r xgboost # is the PR-AUC gap to XGBoost larger than the noise?
 accident-risk harness report             # reports/harness/comparison.md + PR curves, risk levels, per-district PR-AUC
 mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db   # browse the tracked runs
 ```
 
-A new model is one adapter class (`fit`, `predict_proba`) registered in
-`src/accident_risk/harness/adapters.py`. The harness gives every model the same rows, split,
+A new model is one directory in `src/accident_risk/models/`, copied from `_template/`, with one adapter
+class (`fit`, `predict_proba`). The harness gives every model the same rows, split,
 threshold rule, frozen risk levels and metrics. Details and the reference results are in
 [`doc/layers/harness_layer.md`](doc/layers/harness_layer.md).
+
+## Models
+
+```bash
+accident-risk models verify              # upstream files are byte-identical to their pinned commits
+accident-risk models fetch               # GSNet code and the papers' own data (not in git)
+accident-risk models benchmark -m tgcn   # train a paper's model on the paper's data
+```
+
+Sources, licences, adapters and reproduction results are in
+[`doc/layers/models_layer.md`](doc/layers/models_layer.md).
 
 ## Tests
 
