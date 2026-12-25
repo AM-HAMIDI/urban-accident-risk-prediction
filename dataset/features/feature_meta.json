@@ -1,0 +1,118 @@
+{
+  "version": 2,
+  "built_at": "2026-11-26T23:49:03+00:00",
+  "rows": 1673298,
+  "first_hour_utc": "2018-03-01 06:00:00+00:00",
+  "last_hour_utc": "2026-11-03 08:00:00+00:00",
+  "clean_versions": {
+    "boundaries": 1,
+    "crashes": 1,
+    "weather": 1,
+    "roads": 1,
+    "traffic": 1,
+    "taxi": 1
+  },
+  "groups": {
+    "calendar": [
+      "hour",
+      "dow",
+      "month",
+      "is_weekend",
+      "is_holiday",
+      "is_rush_hour",
+      "hour_sin",
+      "hour_cos",
+      "dow_sin",
+      "dow_cos"
+    ],
+    "history": [
+      "crash_lag1",
+      "crash_lag24",
+      "crash_lag168",
+      "crash_24h",
+      "crash_7d_mean",
+      "injury_24h",
+      "injury_7d_mean"
+    ],
+    "neighbours": [
+      "neighbour_crash_24h",
+      "neighbour_crash_7d_mean"
+    ],
+    "road": [
+      "area_km2",
+      "road_km_motorway",
+      "road_km_primary",
+      "road_km_secondary",
+      "road_km_tertiary",
+      "road_km_residential",
+      "road_km_other",
+      "road_km_total",
+      "road_density_km_per_km2",
+      "road_major_road_share",
+      "road_intersection_density_per_km2"
+    ],
+    "traffic": [
+      "speed_lag1",
+      "speed_typical",
+      "speed_drop",
+      "speed_imputed_share_lag1",
+      "traffic_available"
+    ],
+    "taxi": [
+      "taxi_pickups_lag1",
+      "taxi_pickups_24h",
+      "taxi_pickups_typical"
+    ],
+    "weather": [
+      "w_temperature_2m",
+      "w_relative_humidity_2m",
+      "w_precipitation",
+      "w_rain",
+      "w_snowfall",
+      "w_snow_depth",
+      "w_wind_speed_10m",
+      "w_wind_gusts_10m",
+      "w_cloud_cover",
+      "w_weather_code",
+      "w_precip_3h",
+      "w_is_wet",
+      "w_imputed"
+    ]
+  },
+  "targets": [
+    "y_any_h1",
+    "y_any_h3",
+    "y_any_h24",
+    "y_injury_h1",
+    "y_injury_h3",
+    "y_injury_h24"
+  ],
+  "labels": [
+    "n_any",
+    "n_injury"
+  ],
+  "meta": [
+    "district",
+    "hour_utc"
+  ],
+  "sha256": "fc7223e8943e7da3445f11ad4cc065f83d166459fbc8f8889ce3ec3eb75c50dd",
+  "stats": {
+    "traffic_region_district_pairs": 93,
+    "taxi_area_district_pairs": 154,
+    "road_km_in_districts": 10441.6,
+    "crash_snap_median_m": 10.9,
+    "traffic_available_share": 0.9382,
+    "taxi_available_share": 0.9992,
+    "districts": 22,
+    "hours": 76059,
+    "first_hour_utc": "2018-03-01 06:00:00+00:00",
+    "last_hour_utc": "2026-11-03 08:00:00+00:00",
+    "features": 51,
+    "positive_rate_y_any_h1": 0.3851,
+    "positive_rate_y_any_h3": 0.6996,
+    "positive_rate_y_any_h24": 0.9995,
+    "positive_rate_y_injury_h1": 0.0818,
+    "positive_rate_y_injury_h3": 0.2189,
+    "positive_rate_y_injury_h24": 0.8368
+  }
+}
