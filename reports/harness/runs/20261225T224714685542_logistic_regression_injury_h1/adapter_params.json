@@ -1,0 +1,9 @@
+{
+  "model": "logistic_regression",
+  "n_features": 51,
+  "C": 0.1,
+  "max_iter": 200,
+  "balanced": 1,
+  "iterations": 63,
+  "converged": true
+}

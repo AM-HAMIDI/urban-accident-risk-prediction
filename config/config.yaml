@@ -106,3 +106,12 @@ harness:
     uri: sqlite:///mlruns/mlflow.db
     artifacts: mlruns/artifacts
     experiment: accident-risk
+  # adapter parameters that differ from the defaults; all chosen on the validation year (2024) only
+  model_params:
+    xgboost:                          # harness tune -t any -H 1 --trials 30: validation PR-AUC 0.6339
+      max_depth: 7
+      learning_rate: 0.0501
+      min_child_weight: 104.6
+      subsample: 0.942
+      colsample_bytree: 0.363
+      reg_lambda: 13.96
