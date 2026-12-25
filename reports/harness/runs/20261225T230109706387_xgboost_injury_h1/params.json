@@ -1,0 +1,41 @@
+{
+  "model": "xgboost",
+  "target": "injury",
+  "horizon_h": 1,
+  "target_column": "y_injury_h1",
+  "split": {
+    "train": [
+      "2018-03-01",
+      "2023-12-31"
+    ],
+    "val": [
+      "2024-01-01",
+      "2024-12-31"
+    ],
+    "test": [
+      "2025-01-01",
+      "2025-12-31"
+    ]
+  },
+  "feature_version": 2,
+  "feature_groups": [
+    "calendar",
+    "history",
+    "neighbours",
+    "road",
+    "traffic",
+    "taxi",
+    "weather"
+  ],
+  "dropped_groups": [],
+  "n_features": 51,
+  "rows_train": 1125696,
+  "rows_val": 193248,
+  "rows_test": 192720,
+  "param_max_depth": 7,
+  "param_learning_rate": 0.0501,
+  "param_min_child_weight": 104.6,
+  "param_subsample": 0.942,
+  "param_colsample_bytree": 0.363,
+  "param_reg_lambda": 13.96
+}

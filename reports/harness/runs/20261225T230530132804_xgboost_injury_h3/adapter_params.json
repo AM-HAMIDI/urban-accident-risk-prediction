@@ -1,0 +1,18 @@
+{
+  "model": "xgboost",
+  "n_features": 51,
+  "rounds": 1500,
+  "patience": 50,
+  "balanced": 1,
+  "max_depth": 7,
+  "learning_rate": 0.0501,
+  "min_child_weight": 104.6,
+  "subsample": 0.942,
+  "colsample_bytree": 0.363,
+  "reg_lambda": 13.96,
+  "gamma": 0.0,
+  "max_bin": 256,
+  "seed": 0,
+  "trees": 210,
+  "scale_pos_weight": 3.7474631599369057
+}
