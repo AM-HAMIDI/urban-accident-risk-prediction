@@ -1,0 +1,17 @@
+{
+  "model": "lstm",
+  "n_features": 51,
+  "window": 24,
+  "epochs": 30,
+  "patience": 4,
+  "hours_per_epoch": 12800,
+  "batch_size": 64,
+  "lr": 0.001,
+  "weight_decay": 0.01,
+  "seed": 0,
+  "hidden": 64,
+  "layers": 1,
+  "dropout": 0.2,
+  "n_weights": 30017,
+  "best_epoch": 19
+}
