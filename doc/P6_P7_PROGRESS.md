@@ -19,6 +19,30 @@ Two cloud sessions worked on the branch `models-deep` at the same time, starting
 `test/test_models.py` finishes in under 20 s here, also without a thread limit. The laptop run that did not finish
 could not be reproduced, so its cause is not confirmed. The tests now use one thread per library.
 
+## Chicago results so far
+
+Test PR-AUC for 2025, mean of the three folds in brackets. Runs of the other session. "open" = not in the
+repository when this table was made.
+
+| Model | any 1 h | any 3 h | injury 1 h | injury 3 h |
+|---|---:|---:|---:|---:|
+| prior | 0.3826 (0.3869) | 0.6958 (0.7045) | 0.0865 (0.0829) | 0.2296 (0.2217) |
+| district_rate | 0.4707 (0.4789) | 0.7730 (0.7834) | 0.1133 (0.1086) | 0.2915 (0.2803) |
+| historical_rate | 0.6161 (0.6146) | 0.8918 (0.8933) | 0.1512 (0.1437) | 0.3734 (0.3590) |
+| logistic_regression | 0.6155 (0.6124) | 0.8876 (0.8885) | 0.1556 (0.1494) | 0.3740 (0.3609) |
+| xgboost | 0.6308 (0.6255) | 0.8988 (0.8980) | 0.1623 (0.1550) | 0.3889 (0.3729) |
+| lstm | 0.6285 (0.6227) | open | open | open |
+| tgcn | 0.6302 (0.6243) | 0.8987 (0.8979) | 0.1627 (0.1536) | 0.3887 (0.3710) |
+| stgcn | 0.6322 (0.6266) | open | 0.1632 (0.1542) | open |
+
+No deep model beats XGBoost by the 0.02 PR-AUC of the selection rule in any finished run.
+
+| Phase | State |
+|---|---|
+| P5 | complete |
+| P6 | complete |
+| P7 | code, tests and reproduction checks complete; final Chicago runs open as marked above |
+
 ## Open
 
 - P7: final runs that are missing in `reports/harness/runs/`, then `harness compare` and `harness report`
