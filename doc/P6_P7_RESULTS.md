@@ -8,7 +8,8 @@ and 3 h, each with the three rolling folds. The scores below are measured on the
 consistently behind. Nothing was selected or registered, because that is phase P8.
 
 Branch `models-deep`; the last commit with new runs is `87d7a01`, later ones change documentation only. Full test
-suite on this machine: 137 passed, 36 skipped (they need `dataset/clean`, which is not on the data branch).
+suite on this machine: 137 passed, 36 skipped (35 need `dataset/clean`, which is
+not on the data branch; one needs the GSNet code, which is not in git).
 
 | Phase | State |
 |---|---|
