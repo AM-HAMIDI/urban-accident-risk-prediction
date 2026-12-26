@@ -115,3 +115,5 @@ harness:
       subsample: 0.942
       colsample_bytree: 0.363
       reg_lambda: 13.96
+    # deep models: `harness search` on any crash, 1 h; every setting is in reports/harness/search/
+    tgcn: {window: 6, epochs: 30, patience: 4}      # validation PR-AUC 0.6335
