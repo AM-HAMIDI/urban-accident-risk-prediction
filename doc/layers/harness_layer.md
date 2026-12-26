@@ -196,7 +196,6 @@ These three models only count rates. They set the floor that every learned model
   git, so the runs must be made on the same machine.
 * **Parameters** can be set per model in `config.yaml: harness.model_params`.
 
-These parts are tested on synthetic data. The reference runs below are older and have no reliability table.
 
 ---
 

@@ -1,22 +1,37 @@
 # P6 / P7 progress
 
-Working file for the branch `models-deep`. Updated with every push.
+Two cloud sessions worked on the branch `models-deep` at the same time, starting on 2026-12-25 (UTC):
 
-## Blocked: the Chicago data
+* **Chicago runs.** One session has the feature table. Its state is in `doc/P6_P7_RESULTS.md`.
+* **Reproduction checks, tests, report code, documentation.** This file.
 
-The cloud machine that ran this work (2026-12-25, UTC) may not reach the data hosts. Its network
-settings refuse them (HTTP 403 from the proxy):
+## Done here
 
-- `data.cityofchicago.org` (crashes, boundaries, traffic, taxi)
-- `overpass-api.de` (roads)
-- `archive-api.open-meteo.com` (weather)
+- `models/benchmarks.py`, and the runs of T-GCN, STGCN and GSNet on the papers' own data
+  (`reports/benchmarks/`, discussed in `doc/layers/models_layer.md`, section 5)
+- reliability curves, significance table and SHAP table in the report; one fixed colour or line pattern per model
+- tests for the bootstrap, the reliability table, the benchmarks, and LSTM / T-GCN / STGCN through the runner
+  with folds and look-back history
+- `doc/layers/models_layer.md`, and updates of the other documents
+- full suite: 137 passed, 36 skipped. The skipped tests check `dataset/clean` and the real feature table, which are
+  not on this machine
 
-`dataset/` is not in the repository, so the feature table could not be rebuilt and **no learned model
-has been run on Chicago data**. No data was simulated in its place. 
+`test/test_models.py` finishes in under 20 s here, also without a thread limit. The laptop run that did not finish
+could not be reproduced, so its cause is not confirmed. The tests now use one thread per library.
 
-**What to do.** Allow the three hosts in the network settings of the cloud environment and start the routine
-again, or run this on a machine with open internet. `download.pytorch.org` was blocked as well; torch 2.16.0
-came from PyPI instead (same release).
+## Open
+
+- P7: final runs that are missing in `reports/harness/runs/`, then `harness compare` and `harness report`
+  (the session with the data). P7 is complete only after that.
+- T-GCN on SZ-taxi ran 600 of 3,000 upstream epochs. The full run needs roughly 11 hours on one core:
+  `accident-risk models benchmark -m tgcn --steps 1`.
+- The published T-GCN and GSNet numbers come from search excerpts, because arXiv and AAAI were blocked. Check
+  them against the papers.
+
+## Rebuilding everything from the public sources
+
+This machine could not do it: its network settings refuse `data.cityofchicago.org`, `overpass-api.de` and
+`archive-api.open-meteo.com`. No data was simulated in their place.
 
 ```bash
 git checkout models-deep
@@ -44,11 +59,4 @@ accident-risk harness run -m lstm -m tgcn -m stgcn -t injury -H 1 -H 3
 accident-risk harness compare --reference xgboost
 ```
 
-The runs in `reports/harness/` are the three reference models on the table of 2026-11-27. Upstream data may
-have changed since, so step 2 replaces them.
-
-## Status
-
-- done: environment, tests, report code, docs (draft)
-- running: reproduction checks on the papers' own data (T-GCN, STGCN, GSNet)
-- blocked: everything that needs the Chicago table
+Step 3 is already done; the parameters are in `config.yaml`.

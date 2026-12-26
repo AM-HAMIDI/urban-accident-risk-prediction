@@ -2,9 +2,9 @@
 
 *Intelligent urban accident risk prediction — Chicago reference implementation.*
 *Phases P6 (baselines) and P7 (advanced models). Branch `models-deep`.*
-*Status: code and tests are done; the reproduction checks are running. **The models have not been run on the Chicago
-table yet**, because the machine used for this work could not reach the data hosts
-(`doc/P6_P7_PROGRESS.md`). There are no Chicago results for the learned models in this document.*
+*Status: code, tests, reproduction checks and P6 are done. The final P7 runs on the Chicago table were still
+being made when this was written: `doc/P6_P7_RESULTS.md` has their state, `reports/harness/comparison.md` the
+scores.*
 
 ---
 
@@ -90,7 +90,41 @@ accident-risk models benchmark -m stgcn --steps 3
 accident-risk models benchmark -m gsnet
 ```
 
-**The checks are still running; no result yet.**
+| Model, data | Metric | Measured here | Published | Repeating the last value |
+|---|---|---:|---:|---:|
+| T-GCN, SZ-taxi, 15 min | RMSE | 4.081 | 3.916 [1], 3.933 [2] | 5.260 |
+| | MAE | 2.736 | 2.706 [1] | 3.317 |
+| | accuracy | 0.716 | 0.731 [1] | |
+| STGCN (Chebyshev), PeMSD7-M, 15 min | RMSE | 4.127 | 4.04 [3] | 4.620 |
+| | MAE | 2.310 | 2.25 [3] | 2.468 |
+| | MAPE | 5.69 % | 5.26 % [3] | |
+| GSNet, Chicago, 1 h | RMSE | 11.170 | 10.599 [4], 11.373 [5] | |
+| | Recall | 19.68 % | 20.69 % [4], 19.92 % [5] | |
+| | MAP | 0.0736 | 0.0822 [5] | |
+
+**Reading the results.** The code works: T-GCN and STGCN clearly beat the naive forecast. None of the three
+reaches its paper's numbers exactly.
+
+* **T-GCN is 4 % worse in RMSE.** It ran 600 of the 3,000 upstream epochs, to save time. The error was still
+  falling slowly, so part of the gap is the shorter training. The upstream PyTorch README also says that this
+  version is slightly worse than the TensorFlow one behind the paper. The paper's code reports the epoch with
+  the lowest *test* error, which is optimistic. Here the last and the best epoch are the same.
+* **STGCN is 2–3 % worse in RMSE and MAE and 8 % worse in MAPE.** It used the full upstream budget and stopped after 70 epochs (best: 60).
+  The port differs from the paper: a 70/15/15 split instead of 34/5/5 days, dropout, other layer sizes and
+  another optimiser. The test periods are therefore not the same.
+* **GSNet lies between the two published values in RMSE** and is below both in recall, and below [5] in MAP. It used the full
+  budget and stopped after 21 epochs (best: 11). One seed was run.
+
+**Sources of the published numbers.** The paper sites could not be opened from the machine used, so only [3]
+was read directly. The others are quoted from web search excerpts of the papers and should be checked against
+the originals before they are cited in the report.
+
+1. T-GCN row for SZ-taxi as printed in the STTGCN paper, arXiv 2103.06126. Paper: Zhao et al., IEEE T-ITS
+   21(9), 2020, arXiv 1811.05320.
+2. T-GCN row in the A3T-GCN paper, arXiv 2006.11583.
+3. Yu et al., IJCAI 2018, Table 1, as printed in the authors' README (`stgcn/upstream_tf1/README.md`).
+4. Wang et al., AAAI 2021, Table 2. The excerpt did not show the row label clearly.
+5. GSNet row in the C-ViT paper, arXiv 2209.11180.
 
 The GSNet data are pickle files from the internet. A pickle can run code when it is opened, so
 `benchmarks.py` opens them with an unpickler that accepts numpy arrays only (tested). The windows are cut out
@@ -107,7 +141,7 @@ when needed instead of all at once, and equal those of the upstream loader (test
 
 ## 7. Limitations and open points
 
-* **No Chicago results for the learned models yet.** The commands are in `doc/P6_P7_PROGRESS.md`.
+* The reproduction checks cover one horizon and one seed per model, and T-GCN ran a fifth of its epochs.
 * `y_any_h24` is positive in 99.95 % of rows. The 24-hour horizon is skipped for all learned models.
 * Rolling folds use the same hyperparameters as the main run. XGBoost is tuned on 2024, and 2024 is also the
   validation year of the third fold, so that fold is slightly optimistic.

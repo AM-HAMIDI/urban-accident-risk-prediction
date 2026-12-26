@@ -11,8 +11,8 @@ Phase numbers refer to `doc/project_phasing.pdf`.
 | Data (acquire, clean, update) | P0–P3 | `dataset` → merged into `main` | **done**, open items below |
 | Align and build features | P4 | `harness` | **done**, open items below |
 | Test harness | P5 | `harness` | **done**, open items below |
-| Baselines (LR, XGBoost) | P6 | `models-deep` | code and tests done, Chicago runs open |
-| Advanced models (LSTM, T-GCN, STGCN, GSNet reference) | P7 | `models-deep` | code and tests done, reproduction checks running, Chicago runs open |
+| Baselines (LR, XGBoost) | P6 | `models-deep` | **done** |
+| Advanced models (LSTM, T-GCN, STGCN, GSNet reference) | P7 | `models-deep` | reproduction checks done, final Chicago runs in progress |
 | Model selection | P8 | `selection` | not started |
 | REST API (FastAPI) | P9 | `api` | not started |
 | Dashboard (Streamlit) | P10 | `dashboard` | not started |
@@ -76,31 +76,28 @@ Open items:
 - [x] Window / tensor helpers for the sequence and graph adapters (`[k × F]` windows,
       `[T × 22 × F]` tensors with look-back context across period boundaries); build them with
       the first deep adapter in P7. Done in `models/sequence.py` and `harness/runner.py`.
-- [ ] Significance of differences between models (e.g. a block bootstrap over weeks for the
-      PR-AUC gap), to support the 0.02 selection rule in P8. Code and tests done (`harness compare`);
-      the table appears in the report after the Chicago runs.
-- [ ] Probability calibration check (reliability curve) in the report. Code and tests done; the figures
-      appear after the Chicago runs.
+- [x] Significance of differences between models (e.g. a block bootstrap over weeks for the
+      PR-AUC gap), to support the 0.02 selection rule in P8. Done: `harness compare`, table in
+      `reports/harness/comparison.md`.
+- [x] Probability calibration check (reliability curve) in the report.
 
-## 4. Baselines (P6), code done (`doc/layers/models_layer.md`)
+## 4. Baselines (P6), done (`doc/layers/models_layer.md`)
 
-The adapters are written and tested. An item is ticked when it has also been run on the Chicago table.
-
-- [ ] **Rebuild the data and run the models** (commands in `doc/P6_P7_PROGRESS.md`).
-- [ ] Logistic Regression floor (scaled features, class weights).
-- [ ] XGBoost with `scale_pos_weight`, Optuna tuning on the validation year.
-- [ ] SHAP export (global importance + per-prediction reasons for the dashboard).
+- [x] Logistic Regression floor (scaled features, class weights).
+- [x] XGBoost with `scale_pos_weight`, Optuna tuning on the validation year.
+- [x] SHAP export: global importance per run (`shap_importance.csv`); reasons per prediction with
+      `XGBoost.explain`.
 
 ## 5. Advanced models (P7)
 
-- [ ] Reproduction check of each reference repository on its own published data (T-GCN, STGCN,
+- [x] Reproduction check of each reference repository on its own published data (T-GCN, STGCN,
       GSNet).
-- [ ] **Run LSTM, T-GCN and STGCN on the Chicago table** (commands in `doc/P6_P7_PROGRESS.md`).
+- [ ] **Run LSTM, T-GCN and STGCN on the Chicago table** (state in `doc/P6_P7_RESULTS.md`).
 - [x] LSTM adapter (windows `[k × F]` per district).
 - [x] T-GCN adapter (tensor `[T × 22 × F]` + shared-border adjacency, sigmoid head), the primary
       model.
 - [x] STGCN adapter (same tensor; no V/W files needed: the PyTorch port takes the matrix directly).
-- [ ] GSNet run on its own Chicago benchmark, as a reference point only.
+- [x] GSNet run on its own Chicago benchmark, as a reference point only.
 - [x] GPU / runtime budget: a CPU is enough (at most 1 min per epoch on one core).
 
 ## 6. Model selection (P8)
