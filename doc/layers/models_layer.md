@@ -2,9 +2,8 @@
 
 *Intelligent urban accident risk prediction — Chicago reference implementation.*
 *Phases P6 (baselines) and P7 (advanced models). Branch `models-deep`.*
-*Status: code, tests, reproduction checks and P6 are done. The final P7 runs on the Chicago table were still
-being made when this was written: `doc/P6_P7_RESULTS.md` has their state, `reports/harness/comparison.md` the
-scores.*
+*Status: complete. All models have been run on the Chicago table (section 6; details in
+`doc/P6_P7_RESULTS.md`).*
 
 ---
 
@@ -37,6 +36,7 @@ src/accident_risk/models/
   fetch.py              download and hash check of the pinned files
   benchmarks.py         reproduction checks (section 5)
   xgboost/tune.py       Optuna search on the validation year
+  search.py             settings of the deep models, scored on the validation year
 ```
 
 `accident-risk models verify` compares every file with its pinned hash. The tests do the same, so an edit
@@ -70,9 +70,10 @@ the start of a period the window reaches into the hours before it. The runner su
 without labels (`set_history`), which is what a live system would have. The graph is the shared-border
 adjacency of the districts, given by `set_graph`.
 
-**Training.** Binary cross-entropy, AdamW, at most 15 epochs of 12,800 random hours, early stopping on
-PR-AUC with patience 3. One epoch takes about 0.8 min (LSTM, STGCN) or 0.3 min (T-GCN) on **one** CPU core,
-measured at the Chicago tensor size with random input. A GPU is not needed.
+**Training.** Binary cross-entropy, AdamW, at most 30 epochs of 12,800 random hours, early stopping on
+PR-AUC with patience 4 (`config.yaml`; the adapter defaults are 15 and 3). One epoch takes about 40 s (LSTM), 31 s
+(STGCN) or 17 s (T-GCN) on **one** CPU core with four jobs running. A GPU is not needed.
+`accident-risk harness search -m MODEL -s key=value,key=value` scores settings on the validation year.
 
 **Parameters.** Defaults are in each adapter. `config.yaml: harness.model_params.<model>` overrides them, and
 `-p key=value` on the command line overrides both.
@@ -130,7 +131,30 @@ The GSNet data are pickle files from the internet. A pickle can run code when it
 `benchmarks.py` opens them with an unpickler that accepts numpy arrays only (tested). The windows are cut out
 when needed instead of all at once, and equal those of the upstream loader (tested).
 
-## 6. Tests
+## 6. Results on the Chicago data
+
+Test PR-AUC for 2025, mean of the three rolling folds in brackets:
+
+| Model | any 1 h | any 3 h | injury 1 h | injury 3 h |
+|---|---:|---:|---:|---:|
+| prior | 0.3826 (0.3869) | 0.6958 (0.7045) | 0.0865 (0.0829) | 0.2296 (0.2217) |
+| district_rate | 0.4707 (0.4789) | 0.7730 (0.7834) | 0.1133 (0.1086) | 0.2915 (0.2803) |
+| historical_rate | 0.6161 (0.6146) | 0.8918 (0.8933) | 0.1512 (0.1437) | 0.3734 (0.3590) |
+| logistic_regression | 0.6155 (0.6124) | 0.8876 (0.8885) | 0.1556 (0.1494) | 0.3740 (0.3609) |
+| xgboost | 0.6308 (0.6255) | 0.8988 (0.8980) | 0.1623 (0.1550) | 0.3889 (0.3729) |
+| lstm | 0.6285 (0.6227) | 0.8981 (0.8972) | 0.1604 (0.1538) | 0.3866 (0.3712) |
+| tgcn | 0.6302 (0.6243) | 0.8987 (0.8979) | 0.1627 (0.1536) | 0.3887 (0.3710) |
+| stgcn | 0.6322 (0.6266) | 0.8989 (0.8977) | 0.1632 (0.1542) | 0.3881 (0.3703) |
+
+* **No deep model beats XGBoost by the 0.02 PR-AUC of the selection rule.** The largest gap is +0.0014 (STGCN, any
+  crash, 1 h). T-GCN cannot be told apart from XGBoost; the LSTM is 0.0007 to 0.0023 below it.
+* XGBoost and the deep models improve on `historical_rate` by 0.006 to 0.016. Logistic regression does not
+  clearly improve on it.
+* Time of day and the crash level of the last week are the most important features.
+
+Budgets, search, significance, calibration, training times and limitations are in `doc/P6_P7_RESULTS.md`.
+
+## 7. Tests
 
 | File | What it proves |
 |---|---|
@@ -139,7 +163,7 @@ when needed instead of all at once, and equal those of the upstream loader (test
 | `test/test_harness_runner.py` | LSTM, T-GCN and STGCN run end to end with folds; the look-back rows are exactly the hours before each period, without labels; tuning never reads the test year |
 | `test/test_harness_significance.py` | the bootstrap draws whole weeks, finds a clear difference and rarely reports a false one; reliability table |
 
-## 7. Limitations and open points
+## 8. Limitations and open points
 
 * The reproduction checks cover one horizon and one seed per model, and T-GCN ran a fifth of its epochs.
 * `y_any_h24` is positive in 99.95 % of rows. The 24-hour horizon is skipped for all learned models.

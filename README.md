@@ -32,7 +32,7 @@ review gate per phase) is in `doc/project_phasing.pdf`.
 | P0–P3 | Data: acquire 5 sources, clean, verify, update and archive | **done** (merged into `main`) | [`doc/layers/dataset_layer.md`](doc/layers/dataset_layer.md) |
 | P4 | Align and build features: 22 × hour table, 51 features, 6 targets | **done** (`harness` branch) | [`doc/layers/harness_layer.md`](doc/layers/harness_layer.md) |
 | P5 | Test harness: split + folds, adapters, single evaluator, MLflow, reference models | **done** (`harness` branch) | [`doc/layers/harness_layer.md`](doc/layers/harness_layer.md) |
-| P6–P7 | Baselines and advanced models: LR, XGBoost, LSTM, T-GCN, STGCN | P6 done; P7 reproduction checks done, final Chicago runs in progress ([state](doc/P6_P7_RESULTS.md), `models-deep` branch) | [`doc/layers/models_layer.md`](doc/layers/models_layer.md) |
+| P6–P7 | Baselines and advanced models: LR, XGBoost, LSTM, T-GCN, STGCN | **done** (`models-deep` branch), [results](doc/P6_P7_RESULTS.md): no deep model beats XGBoost by 0.02 PR-AUC | [`doc/layers/models_layer.md`](doc/layers/models_layer.md) |
 | P8 | Model selection | planned | — |
 | P9–P12 | API, dashboard, packaging, Tehran transfer | planned | — |
 

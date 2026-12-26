@@ -12,7 +12,7 @@ Phase numbers refer to `doc/project_phasing.pdf`.
 | Align and build features | P4 | `harness` | **done**, open items below |
 | Test harness | P5 | `harness` | **done**, open items below |
 | Baselines (LR, XGBoost) | P6 | `models-deep` | **done** |
-| Advanced models (LSTM, T-GCN, STGCN, GSNet reference) | P7 | `models-deep` | reproduction checks done, final Chicago runs in progress |
+| Advanced models (LSTM, T-GCN, STGCN, GSNet reference) | P7 | `models-deep` | **done**, open items below |
 | Model selection | P8 | `selection` | not started |
 | REST API (FastAPI) | P9 | `api` | not started |
 | Dashboard (Streamlit) | P10 | `dashboard` | not started |
@@ -88,11 +88,13 @@ Open items:
 - [x] SHAP export: global importance per run (`shap_importance.csv`); reasons per prediction with
       `XGBoost.explain`.
 
-## 5. Advanced models (P7)
+## 5. Advanced models (P7), done (`doc/P6_P7_RESULTS.md`)
 
 - [x] Reproduction check of each reference repository on its own published data (T-GCN, STGCN,
       GSNet).
-- [ ] **Run LSTM, T-GCN and STGCN on the Chicago table** (state in `doc/P6_P7_RESULTS.md`).
+- [x] **Run LSTM, T-GCN and STGCN on the Chicago table**: any and injury at 1 h and 3 h, with folds.
+- [ ] T-GCN reproduction check with the full 3,000 epochs (600 were run; about 11 h on one core).
+- [ ] Check the published T-GCN and GSNet numbers against the papers (they come from search excerpts).
 - [x] LSTM adapter (windows `[k × F]` per district).
 - [x] T-GCN adapter (tensor `[T × 22 × F]` + shared-border adjacency, sigmoid head), the primary
       model.
