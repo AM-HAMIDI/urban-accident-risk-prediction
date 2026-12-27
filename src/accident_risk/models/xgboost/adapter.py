@@ -13,6 +13,7 @@ from ...harness.adapters import ModelAdapter, register, time_holdout, undo_class
 
 DEFAULTS = {"max_depth": 6, "learning_rate": 0.08, "min_child_weight": 20.0, "subsample": 0.8,
             "colsample_bytree": 0.6, "reg_lambda": 5.0, "gamma": 0.0, "max_bin": 256, "seed": 0}
+WEIGHTS = "model.ubj"                                   # XGBoost's own binary format
 
 
 @register
@@ -53,6 +54,15 @@ class XGBoost(ModelAdapter):
         s = self.explain(X.sample(min(len(X), 5000), random_state=0)).drop(columns="bias")
         t = pd.DataFrame({"feature": s.columns, "mean_abs_shap": s.abs().mean().to_numpy()})
         return {"shap_importance": t.sort_values("mean_abs_shap", ascending=False)}
+
+    def save(self, directory):
+        self.booster_.save_model(directory / WEIGHTS)
+        return {"w": self.w_, "trees": self.trees_}
+
+    def restore(self, directory, state):
+        self.booster_ = xgb.Booster(model_file=directory / WEIGHTS)
+        self.w_, self.trees_ = float(state["w"]), int(state["trees"])
+        return self
 
     def get_params(self):
         return {**super().get_params(), "trees": self.trees_, "scale_pos_weight": self.w_}

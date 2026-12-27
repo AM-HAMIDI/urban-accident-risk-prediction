@@ -21,3 +21,6 @@ src/accident_risk/models/gsnet/upstream/
 
 # per-row test predictions of harness runs (input of `harness compare`)
 reports/harness/runs/*/predictions_test.parquet
+
+# per-row test predictions of the stored models (rebuild: accident-risk select train)
+reports/selection/*/predictions_test.parquet

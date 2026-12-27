@@ -9,9 +9,25 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from sklearn.metrics import average_precision_score
 
 from ..common import Config
+
+
+class WeightedAP:
+    """Average precision for many row weights: equal to scikit-learn's ``average_precision_score(y, p,
+    sample_weight=w)`` (tested), but the rows are sorted only once."""
+
+    def __init__(self, y: np.ndarray, p: np.ndarray):
+        self.order = np.argsort(-np.asarray(p), kind="stable")
+        p = np.asarray(p)[self.order]
+        self.y = np.asarray(y, dtype="float64")[self.order]
+        self.last = np.r_[np.nonzero(np.diff(p))[0], len(p) - 1]          # last row of every group of equal scores
+
+    def __call__(self, w: np.ndarray) -> float:
+        w = np.asarray(w, dtype="float64")[self.order]
+        tp, n = np.cumsum(w * self.y)[self.last], np.cumsum(w)[self.last]
+        precision = np.divide(tp, n, out=np.zeros_like(tp), where=n > 0)
+        return float(np.sum(np.diff(tp, prepend=0.0) * precision) / tp[-1])
 
 
 def paired_bootstrap(a: pd.DataFrame, b: pd.DataFrame, reps: int = 200, seed: int = 0) -> dict:
@@ -24,13 +40,14 @@ def paired_bootstrap(a: pd.DataFrame, b: pd.DataFrame, reps: int = 200, seed: in
     y, pa, pb = m["y_a"].to_numpy(), m["p_a"].to_numpy(), m["p_b"].to_numpy()
     n_weeks = week.max() + 1
     rng = np.random.default_rng(seed)
+    ap_a, ap_b = WeightedAP(y, pa), WeightedAP(y, pb)
     diffs = []
     for _ in range(reps):
         w = np.bincount(rng.integers(0, n_weeks, n_weeks), minlength=n_weeks)[week]   # weight = times drawn
-        diffs.append(average_precision_score(y, pa, sample_weight=w) - average_precision_score(y, pb, sample_weight=w))
+        diffs.append(ap_a(w) - ap_b(w))
     lo, hi = np.quantile(diffs, [0.025, 0.975])
-    return {"pr_auc_a": float(average_precision_score(y, pa)), "pr_auc_b": float(average_precision_score(y, pb)),
-            "difference": float(average_precision_score(y, pa) - average_precision_score(y, pb)),
+    a_all, b_all = ap_a(np.ones(len(y))), ap_b(np.ones(len(y)))
+    return {"pr_auc_a": a_all, "pr_auc_b": b_all, "difference": a_all - b_all,
             "ci_low": float(lo), "ci_high": float(hi), "weeks": int(n_weeks), "reps": reps}
 
 
