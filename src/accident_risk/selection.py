@@ -1,7 +1,8 @@
 """Phase 8: choose the model, train it, store it, and check what it depends on.
 
 ``apply_rule``   the rule fixed in the design document, on the logged harness runs
-``train``        fit the selected model per task, evaluate, store it in ``trained_models/`` and register it in MLflow
+``train``        fit the selected model per task, evaluate, store it in ``trained_models/`` and register it in MLflow;
+                 with ``live=True`` the version for live use, which only reads what is known in time
 ``ablate``       refit without one feature group at a time
 ``tgcn_gates``   does T-GCN win once a defect of its published code is corrected?
 ``outage``       the stored model when a live source is late or missing
@@ -21,8 +22,8 @@ import numpy as np
 import pandas as pd
 
 from .common import LOG, Config
-from .features import META
-from .harness.evaluate import assign_levels, binary_metrics, breakdown, evaluate, risk_cuts
+from .features import META, live_feature_list, live_features
+from .harness.evaluate import assign_levels, binary_metrics, breakdown, evaluate
 from .harness.report import latest_runs
 from .harness.runner import _build, _history, _xy, feature_list, load_harness_frame
 from .harness.significance import paired_bootstrap
@@ -89,11 +90,14 @@ class Task:
         return task_name(self.target, self.horizon)
 
 
-def load_tasks(cfg: Config, only: list[tuple[str, int]] | None = None):
-    """Yield the rows of one task after the other. The table is read once and released before the last task."""
+def load_tasks(cfg: Config, only: list[tuple[str, int]] | None = None, live: bool = False):
+    """Yield the rows of one task after the other. The table is read once and released before the last task.
+    ``live`` gives the rows as a live system can fill them (:func:`accident_risk.features.live_features`)."""
     todo = only or tasks(cfg)
     df, meta = load_harness_frame(cfg, [f"y_{t}_h{h}" for t, h in todo])
     feats = feature_list(meta)
+    if live:
+        df, feats = live_features(df, int(cfg["features"]["crash_delay_hours"])), live_feature_list(feats)
     cols = list(dict.fromkeys(META + feats))
     for i, (target, h) in enumerate(todo, 1):
         masks = main_split(cfg).masks(df["hour_utc"], h, cfg["city"]["timezone"])
@@ -109,13 +113,16 @@ def _frame(X: pd.DataFrame, y: np.ndarray, p: np.ndarray) -> pd.DataFrame:
 
 
 # --------------------------------------------------------------------------- train and store
-def train(cfg: Config, use_mlflow: bool = True) -> pd.DataFrame:
+def train(cfg: Config, use_mlflow: bool = True, live: bool = False) -> pd.DataFrame:
     """The stored model is the evaluated one: trained on the training years, stopped early and cut into risk levels
-    on the validation year, scored on the test year. It is reloaded from disk and must predict the same."""
+    on the validation year, scored on the test year. It is reloaded from disk and must predict the same.
+
+    ``live`` trains the version for live use (``<name>_live``): same settings, periods and rows, but only features that
+    are known in time. Its scores are those of late data and are compared with the ordinary stored model."""
     decision = apply_rule(cfg).set_index(["target", "horizon_h"])
     runs = {r["run_id"]: r for r in latest_runs(cfg)}
-    rows = []
-    for t in load_tasks(cfg):
+    suffix, rows = "_live" if live else "", []
+    for t in load_tasks(cfg, live=live):
         d = decision.loc[(t.target, t.horizon)]
         model = d["selected"]
         params = (cfg["harness"].get("model_params") or {}).get(model, {})
@@ -127,19 +134,20 @@ def train(cfg: Config, use_mlflow: bool = True) -> pd.DataFrame:
         p_val, p_test = a.predict_proba(Xva), a.predict_proba(Xte)
         ev = evaluate(yva, p_val, yte, p_test, Xte, cfg["harness"]["risk_levels"])
         earlier = runs[d["baseline_run"] if model == d["baseline"] else d["challenger_run"]]
-        directory = cfg.paths.trained_models / f"{model}_{t.name}"
+        directory = cfg.paths.trained_models / f"{model}_{t.name}{suffix}"
         card = save_model(directory, a, {
-            "name": f"{model}_{t.name}", "target": t.target, "horizon_h": t.horizon,
+            "name": directory.name, "live": live, "target": t.target, "horizon_h": t.horizon,
             "meaning": f"p = probability of at least one {'injury ' if t.target == 'injury' else ''}crash in the "
                        f"district within the next {t.horizon} h",
             "threshold": ev["threshold"], "risk_cuts": ev["risk_cuts"], "split": main_split(cfg).periods,
             "scores": {"validation": ev["val"], "test": ev["test"]},
             "feature_table": {k: t.meta.get(k) for k in ("version", "sha256", "rows", "built_at")},
             "trained_on": {"python": platform.python_version(), "libraries": _versions(), "fit_seconds": round(fit_s, 1)},
-            "evaluated_run": earlier["run_id"]})
+            **({"crash_delay_hours": int(cfg["features"]["crash_delay_hours"])} if live
+               else {"evaluated_run": earlier["run_id"]})})
         if not np.array_equal(load_model(directory).predict(Xte)["p"].to_numpy(), p_test):
             raise RuntimeError(f"{directory} does not predict the same after loading")
-        out = _out(cfg) / t.name
+        out = _out(cfg) / f"{t.name}{suffix}"
         out.mkdir(exist_ok=True)
         _frame(Xte, yte, p_test).to_parquet(out / "predictions_test.parquet", index=False)
         for k in ("levels_test", "breakdown_test", "calibration_test"):
@@ -151,12 +159,13 @@ def train(cfg: Config, use_mlflow: bool = True) -> pd.DataFrame:
         rows.append({"name": card["name"], "trees": card["state"].get("trees"), "fit_seconds": round(fit_s, 1),
                      "size_kb": round(sum(f["bytes"] for f in card["files"].values()) / 1024),
                      "test_pr_auc": ev["test"]["pr_auc"], "evaluated_run_pr_auc": earlier["test"]["pr_auc"],
-                     "difference": ev["test"]["pr_auc"] - earlier["test"]["pr_auc"], "test_roc_auc": ev["test"]["roc_auc"],
+                     "difference": ev["test"]["pr_auc"] - earlier["test"]["pr_auc"],
+                     "test_roc_auc": ev["test"]["roc_auc"],
                      "test_brier": ev["test"]["brier"], "threshold": ev["threshold"],
                      **{f"cut_{k}": v for k, v in ev["risk_cuts"].items()}, "mlflow_version": version})
-        LOG.info("stored %s: test PR-AUC %.4f (evaluated run %.4f), %d KB", card["name"], ev["test"]["pr_auc"],
-                 earlier["test"]["pr_auc"], rows[-1]["size_kb"])
-        pd.DataFrame(rows).to_csv(_out(cfg) / "stored_models.csv", index=False)
+        LOG.info("stored %s: test PR-AUC %.4f (evaluated run, data on time: %.4f), %d KB", card["name"],
+                 ev["test"]["pr_auc"], earlier["test"]["pr_auc"], rows[-1]["size_kb"])
+        pd.DataFrame(rows).to_csv(_out(cfg) / f"stored_models{suffix}.csv", index=False)
     return pd.DataFrame(rows)
 
 
@@ -297,9 +306,8 @@ def _degrade(X: pd.DataFrame, scenario: str) -> pd.DataFrame:
 
 def outage(cfg: Config, only: list[tuple[str, int]] | None = None, reps: int = 200) -> pd.DataFrame:
     """Test year scored while a source is late or missing for the whole year: by the stored model, and for the
-    situation of today also by a model that was trained on equally late data (it is not stored)."""
+    situation of today also by the stored live model (from the predictions that ``train(live=True)`` wrote)."""
     base = cfg["selection"]["baseline"]
-    params = (cfg["harness"].get("model_params") or {}).get(base, {})
     f = _out(cfg) / "outage.csv"
     rows = []
     for t in load_tasks(cfg, only):
@@ -318,11 +326,12 @@ def outage(cfg: Config, only: list[tuple[str, int]] | None = None, reps: int = 2
         add("everything on time", "stored", full["p"].to_numpy(), m.cuts, "as evaluated")
         for s, meaning in SCENARIOS.items():
             add(s, "stored", m.predict(_degrade(X, s))["p"].to_numpy(), m.cuts, meaning)
-        Xva = _degrade(t.val[0], LIVE)
-        a = _build(cfg, base, t.features, params).fit(_degrade(t.train[0], LIVE), t.train[1], Xva, t.val[1])
-        add(LIVE, "trained for it", a.predict_proba(_degrade(X, LIVE)),
-            risk_cuts(a.predict_proba(Xva), cfg["harness"]["risk_levels"]), "the model has only seen late data")
-        LOG.info("outage %s: today, stored %+.4f, trained for it %+.4f", t.name, rows[-3]["test_change"],
+        live = load_model(cfg.paths.trained_models / f"{base}_{t.name}_live")
+        pred = pd.read_parquet(_out(cfg) / f"{t.name}_live" / "predictions_test.parquet")
+        if not (pred[["district", "hour_utc"]].to_numpy() == X[["district", "hour_utc"]].to_numpy()).all():
+            raise ValueError(f"the stored predictions of {live.card['name']} belong to other rows")
+        add(LIVE, "live", pred["p"].to_numpy(), live.cuts, "the live model, which only reads what is known in time")
+        LOG.info("outage %s: today, stored %+.4f, live model %+.4f", t.name, rows[-3]["test_change"],
                  rows[-1]["test_change"])
         new = pd.DataFrame(rows)
         if f.exists():                                          # keep the tasks that are not part of this call

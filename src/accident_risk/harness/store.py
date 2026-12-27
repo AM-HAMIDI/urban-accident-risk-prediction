@@ -48,7 +48,8 @@ class StoredModel:
         Values may be missing, columns may not."""
         missing = [c for c in self.features if c not in X]
         if missing:
-            raise KeyError(f"missing feature columns: {missing}")
+            hint = "; this model reads rows prepared by features.live_features" if self.card.get("live") else ""
+            raise KeyError(f"missing feature columns: {missing}{hint}")
         p = self.adapter.predict_proba(X)
         return pd.DataFrame({"p": p, "level": np.array(LEVELS)[assign_levels(p, self.cuts)],
                              "alert": p >= self.card["threshold"]}, index=X.index)

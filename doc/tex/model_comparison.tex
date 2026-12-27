@@ -12,7 +12,7 @@
 
 \begin{algo}{XGBoost is selected for all four tasks}
 Three deep networks were trained to beat it. The best of them is ahead by at most $0.0014$ PR-AUC. The rule fixed in the design document,
-before any test, asks for $0.02$. The four trained XGBoost models are stored in \texttt{trained\_models/}.
+before any test, asks for $0.02$. The trained XGBoost models are stored in \texttt{trained\_models/}: four for evaluation and past data, four for live use.
 \end{algo}
 
 \begin{center}\small\gen{decision}\end{center}
@@ -23,8 +23,8 @@ before any test, asks for $0.02$. The four trained XGBoost models are stored in 
   \item \textbf{XGBoost is the cheapest of the four.} For any crash at 1 h it trains in about 2 minutes on one core, the networks in 4 to 17. It also gives a reason for every
   prediction.
   \item \textbf{The risk levels work.} In hours rated Critical a crash happened 75\,\% of the time, in hours rated Low 19\,\% (any crash, next hour).
-  \item \textbf{One problem must be solved before going live.} Crash, taxi and traffic data arrive late or not at all. The stored models then overrate the risk. A version trained
-  on late data fixes this at almost no cost (section~10).
+  \item \textbf{Live use has its own four models.} Crash, taxi and traffic data arrive late or not at all, and the ordinary models then overrate the risk. The live models only
+  read what is known in time. They lose at most $0.0032$ PR-AUC (section~10).
 \end{itemize}
 
 %------------------------------------------------------------------
@@ -218,27 +218,42 @@ So far every number was known at the start of the hour. In live use this is not 
   \item \textbf{Taxi trips} are published in batches. The newest version on 26 November 2026 was two weeks old.
 \end{itemize}
 
-We scored the test year again as if a source had been late all year. The stored model accepts missing values, but it rarely or never saw them in training (Figure~\ref{fig:outage}).
+We scored the test year again as if a source had been late all year. The ordinary model accepts missing values, but it rarely or never saw them in training (Figure~\ref{fig:outage}).
 
-\fig{outage}{Loss in ranking when a source is late or missing. ``Same, model trained for it'' is a second XGBoost that was trained on equally late data.}
+\fig{outage}{Loss in ranking when a source is late or missing. ``Live model'' is a second XGBoost that only reads what is known in time.}
 
 The ranking suffers little, except for injury crashes without weather. \textbf{The probabilities and risk levels suffer more} (Figure~\ref{fig:outage_level}).
 
-\fig{outage_level}{Any crash, next hour. With late crash reports, the stored model predicts far too much risk and marks a quarter of all hours as Critical.}
+\fig{outage_level}{Any crash, next hour. With late crash reports, the ordinary model predicts far too much risk and marks a quarter of all hours as Critical. The live model does not.}
 
 \noindent\begin{minipage}{\linewidth}\centering\small\gen{outage}\\[2pt]{\footnotesize Average predicted probability / share of hours rated Critical.}\end{minipage}
 
-\begin{notebox}{Consequence for the API}
-The stored models must not be fed with missing crash counts: the levels on the map would be wrong. A model trained on late data solves the problem. It loses at most $0.004$ PR-AUC, its
-probabilities are right again, and it rates 9 to 10\,\% of the hours Critical, as planned. We recommend training and storing this version for live use before the API is built. The models stored now are right for past data and for the evaluation.
+\textbf{The live models.} So we trained a second set for live use, with the same settings and years. It has 40 features instead of 51:
+
+\begin{itemize}
+  \item \textbf{Left out:} crash counts of the last 24 hours, recent taxi pickups, current traffic speeds.
+  \item \textbf{Three days old:} the 7-day crash means.
+  \item \textbf{Unchanged:} calendar, roads, weather, typical speeds and typical taxi demand, and the crash count of the same hour a week ago.
+\end{itemize}
+
+\noindent\begin{minipage}{\linewidth}\centering\small\gen{live}\\[2pt]{\footnotesize Left value: ordinary model with all data on time. ``live'': live model. Critical: crash rate in the hours rated Critical.}\end{minipage}
+
+Compared with perfect data, the live models lose $0.0032$ for any crash at 1 h and $0.0008$ at 3 h. For injury crashes the loss is too small to measure. They rate 9 to 10\,\% of the hours Critical, and a crash is as frequent in
+these hours as with the ordinary models. They also stay clearly above the table of past rates ($0.6276$ against $0.6161$ for any crash at 1 h).
+
+The rule of section 1 was applied with all data on time. The networks were not trained on late data, so their ranking under these conditions is unknown.
+
+\begin{notebox}{Which model for what}
+\textbf{The API must use the models with the ending \texttt{\_live}.} The two sets cannot be mixed up: each refuses the rows of the other, because the column names differ. Weather is still the observed value;
+a forecast will cost some accuracy, which we could not measure without old forecasts.
 \end{notebox}
 
 
 %------------------------------------------------------------------
 \section{The stored models}
 
-The stored model is exactly the evaluated one: trained on 2018 to 2023, stopped on 2024, measured on 2025. Trained again on the laptop, it reproduced the test score of the cloud run
-to the last digit, and after saving and loading it gives identical predictions.
+Every stored model is exactly the evaluated one: trained on 2018 to 2023, stopped on 2024, measured on 2025. Trained again on the laptop, the ordinary models reproduced the test scores of the
+cloud runs to the last digit. After saving and loading, all eight give identical predictions.
 
 \begin{center}\resizebox{\linewidth}{!}{\gen{stored}}\end{center}
 
@@ -251,12 +266,13 @@ to the last digit, and after saving and loading it gives identical predictions.
 \end{itemize}
 
 \begin{algo}{Use from Python}
+\code{from accident\_risk.features import live\_features}\\
 \code{from accident\_risk.harness.store import load\_model}\\
-\code{model = load\_model("trained\_models/xgboost\_any\_h1")}\\
-\code{model.predict(rows)\ \ \# columns p, level, alert; rows = feature table of one or more districts and hours}
+\code{model = load\_model("trained\_models/xgboost\_any\_h1\_live")}\\
+\code{model.predict(live\_features(rows, 72))\ \ \# columns p, level, alert}
 \end{algo}
 
-\fig{risk_map}{The stored model at three hours of an ordinary week. Circles mark districts where a crash happened in that hour.}
+\fig{risk_map}{The ordinary model (any crash, 1 h) at three hours of an ordinary week. Circles mark districts where a crash happened in that hour.}
 
 %------------------------------------------------------------------
 \section{Do the upstream models work at all?}
@@ -297,7 +313,7 @@ values. It predicts a 20\,$\times$\,20 grid, not districts, so it cannot take pa
 \code{accident-risk harness run -m xgboost -m stgcn \dots\ -{}-folds} & train and test models (section 3) \\
 \code{accident-risk harness compare} & intervals (section 4) \\
 \code{accident-risk select rule} & apply the rule (section 1) \\
-\code{accident-risk select train} & train and store the selected models (section 11) \\
+\code{accident-risk select train [-{}-live]} & train and store the models (sections 10, 11) \\
 \code{accident-risk select gates | ablate | outage | cost} & sections 5, 6, 9 and 10 \\
 \code{accident-risk select report} & all figures and tables of this document \\
 \bottomrule

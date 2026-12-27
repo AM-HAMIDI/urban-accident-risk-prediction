@@ -87,6 +87,47 @@ def test_trained_model_is_stored_complete(cfg, trained):
     assert card["scores"]["test"]["pr_auc"] == pytest.approx(average_precision_score(stored["y"], stored["p"]))
 
 
+@pytest.fixture(scope="module")
+def live(cfg, trained):
+    return sel.train(cfg, use_mlflow=False, live=True)
+
+
+def test_live_model_reads_only_what_is_known_in_time(cfg, trained, live):
+    """Changing everything that is not known yet must not change a prediction; ordinary rows are refused."""
+    from accident_risk.features import DELAYED, NOT_LIVE, live_features
+    m = load_model(cfg.paths.trained_models / "xgboost_any_h1_live")
+    assert m.card["live"] and not set(m.features) & {*NOT_LIVE, *DELAYED}
+    assert {f"{c}_late" for c in DELAYED} <= set(m.features)
+    df = pd.read_parquet(cfg.paths.features / "district_hour.parquet")
+    t = df["hour_utc"].iloc[-1]
+    p = m.predict(live_features(df, 72))["p"]
+    changed = df.copy()
+    known = [c for c in NOT_LIVE if c in df]
+    changed[known] = changed[known].astype("float64") + 5
+    recent = changed["hour_utc"] > t - pd.Timedelta(hours=72)
+    changed.loc[recent, DELAYED] += 5
+    np.testing.assert_array_equal(m.predict(live_features(changed, 72))["p"][df["hour_utc"] == t], p[df["hour_utc"] == t])
+    late = changed["hour_utc"] == t - pd.Timedelta(hours=72)              # the newest value that is known does count
+    changed.loc[late, DELAYED] += 5
+    x = live_features(changed, 72)[df["hour_utc"] == t]
+    np.testing.assert_allclose(x["crash_7d_mean_late"], df.loc[late, "crash_7d_mean"].to_numpy() + 5, rtol=1e-6)
+    with pytest.raises(KeyError, match="live_features"):
+        m.predict(df)
+    with pytest.raises(KeyError, match="crash_7d_mean"):
+        load_model(cfg.paths.trained_models / "xgboost_any_h1").predict(live_features(df, 72))
+
+
+def test_live_features_need_a_complete_grid(cfg):
+    from accident_risk.features import live_features
+    df = pd.read_parquet(cfg.paths.features / "district_hour.parquet")
+    with pytest.raises(ValueError, match="every hour"):
+        live_features(df.drop(index=5), 72)
+    with pytest.raises(ValueError, match="every hour"):
+        live_features(df[df["hour_utc"] != df["hour_utc"].iloc[300]], 72)
+    with pytest.raises(ValueError, match="week"):
+        live_features(df, 200)
+
+
 def test_changed_weights_and_missing_columns_are_refused(cfg, trained, tmp_path):
     src = cfg.paths.trained_models / "xgboost_any_h1"
     for f in src.iterdir():
@@ -120,15 +161,15 @@ def test_ablation_finds_the_group_that_matters_and_continues(cfg, trained):
     assert again.set_index("dropped").loc["taxi", "test_pr_auc"] == pytest.approx(t.loc["taxi", "test_pr_auc"])
 
 
-def test_outage_hides_only_what_the_scenario_says(cfg, trained):
+def test_outage_hides_only_what_the_scenario_says(cfg, trained, live):
     X = next(sel.load_tasks(cfg)).test[0]
     late = sel._degrade(X, "crash reports 3 days late")
     assert late["crash_24h"].isna().all() and late["w_rain"].equals(X["w_rain"])
     k = 3 * sel.DELAY_H                                                   # three districts per hour
     np.testing.assert_array_equal(late["crash_7d_mean"].to_numpy()[k:], X["crash_7d_mean"].to_numpy()[:-k])
     assert not X["crash_24h"].isna().any()                                # the input is not changed
-    live = sel._degrade(X, sel.LIVE)
-    assert live[["crash_24h", "speed_lag1", "taxi_pickups_24h"]].isna().all().all() and not live["traffic_available"].any()
+    today = sel._degrade(X, sel.LIVE)
+    assert today[["crash_24h", "speed_lag1", "taxi_pickups_24h"]].isna().all().all() and not today["traffic_available"].any()
     t = sel.outage(cfg, reps=30)
     stored = t[t["model"] == "stored"].set_index("scenario")
     assert set(stored.index) == {"everything on time", *sel.SCENARIOS} and stored.loc["everything on time", "test_change"] == 0
@@ -170,7 +211,12 @@ def test_repository_model_reproduces_its_card(card):
     tz = REAL["city"]["timezone"]
     a, b = (pd.Timestamp(d, tz=tz) for d in c["split"]["test"])
     end = b + pd.Timedelta(days=1) - pd.Timedelta(hours=c["horizon_h"])
+    delay = c.get("crash_delay_hours", 0)
     y = f"y_{c['target']}_h{c['horizon_h']}"
-    X = pd.read_parquet(f, columns=["hour_utc", y, *c["features"]], filters=[("hour_utc", ">=", a), ("hour_utc", "<=", end)])
+    X = pd.read_parquet(f, filters=[("hour_utc", ">=", a - pd.Timedelta(hours=delay)), ("hour_utc", "<=", end)])
+    if c.get("live"):
+        from accident_risk.features import live_features
+        X = live_features(X, delay)
+    X = X[X["hour_utc"] >= a]
     assert len(X) == c["scores"]["test"]["n"]
     assert average_precision_score(X[y].astype(int), m.predict(X)["p"]) == pytest.approx(c["scores"]["test"]["pr_auc"], abs=1e-9)

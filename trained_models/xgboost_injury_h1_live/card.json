@@ -1,0 +1,144 @@
+{
+  "name": "xgboost_injury_h1_live",
+  "live": true,
+  "target": "injury",
+  "horizon_h": 1,
+  "meaning": "p = probability of at least one injury crash in the district within the next 1 h",
+  "threshold": 0.10955198900746858,
+  "risk_cuts": {
+    "Medium": 0.061502161146833205,
+    "High": 0.09929065703887013,
+    "Critical": 0.14349090819848104
+  },
+  "split": {
+    "train": [
+      "2018-03-01",
+      "2023-12-31"
+    ],
+    "val": [
+      "2024-01-01",
+      "2024-12-31"
+    ],
+    "test": [
+      "2025-01-01",
+      "2025-12-31"
+    ]
+  },
+  "scores": {
+    "validation": {
+      "n": 193248,
+      "positives": 17188,
+      "base_rate": 0.08894270574598444,
+      "pr_auc": 0.16798376091095363,
+      "roc_auc": 0.6825966531299453,
+      "log_loss": 0.2831162325423827,
+      "brier": 0.07825289047962602,
+      "pr_auc_lift": 1.8886738322387693,
+      "threshold": 0.10955198900746858,
+      "precision": 0.16564724320323893,
+      "recall": 0.4427507563416337,
+      "f1": 0.24109363367073766,
+      "alert_rate": 0.23773079152177512
+    },
+    "test": {
+      "n": 192720,
+      "positives": 16671,
+      "base_rate": 0.08650373599003736,
+      "pr_auc": 0.16253395878442037,
+      "roc_auc": 0.6819726475771822,
+      "log_loss": 0.27785950906641677,
+      "brier": 0.0763988503027927,
+      "pr_auc_lift": 1.8789241519365063,
+      "threshold": 0.10955198900746858,
+      "precision": 0.16283586921333765,
+      "recall": 0.4224101733549277,
+      "f1": 0.23505849758833053,
+      "alert_rate": 0.2243980904939809
+    }
+  },
+  "feature_table": {
+    "version": 2,
+    "sha256": "fc7223e8943e7da3445f11ad4cc065f83d166459fbc8f8889ce3ec3eb75c50dd",
+    "rows": 1673298,
+    "built_at": "2026-11-26T23:49:03+00:00"
+  },
+  "trained_on": {
+    "python": "3.12.3",
+    "libraries": {
+      "numpy": "2.5.5",
+      "pandas": "3.1.1",
+      "scikit-learn": "1.9.1",
+      "xgboost": "3.5.0"
+    },
+    "fit_seconds": 32.1
+  },
+  "crash_delay_hours": 72,
+  "model": "xgboost",
+  "features": [
+    "hour",
+    "dow",
+    "month",
+    "is_weekend",
+    "is_holiday",
+    "is_rush_hour",
+    "hour_sin",
+    "hour_cos",
+    "dow_sin",
+    "dow_cos",
+    "crash_lag168",
+    "crash_7d_mean_late",
+    "injury_7d_mean_late",
+    "neighbour_crash_7d_mean_late",
+    "area_km2",
+    "road_km_motorway",
+    "road_km_primary",
+    "road_km_secondary",
+    "road_km_tertiary",
+    "road_km_residential",
+    "road_km_other",
+    "road_km_total",
+    "road_density_km_per_km2",
+    "road_major_road_share",
+    "road_intersection_density_per_km2",
+    "speed_typical",
+    "taxi_pickups_typical",
+    "w_temperature_2m",
+    "w_relative_humidity_2m",
+    "w_precipitation",
+    "w_rain",
+    "w_snowfall",
+    "w_snow_depth",
+    "w_wind_speed_10m",
+    "w_wind_gusts_10m",
+    "w_cloud_cover",
+    "w_weather_code",
+    "w_precip_3h",
+    "w_is_wet",
+    "w_imputed"
+  ],
+  "params": {
+    "rounds": 1500,
+    "patience": 50,
+    "balanced": 1,
+    "max_depth": 7,
+    "learning_rate": 0.0501,
+    "min_child_weight": 104.6,
+    "subsample": 0.942,
+    "colsample_bytree": 0.363,
+    "reg_lambda": 13.96,
+    "gamma": 0.0,
+    "max_bin": 256,
+    "seed": 0
+  },
+  "state": {
+    "w": 11.771826319790332,
+    "trees": 162
+  },
+  "files": {
+    "model.ubj": {
+      "bytes": 1209900,
+      "sha256": "7445f2e2acae363e4047d51db305404d682ccc1181703b6bbf868cec701bc8ec"
+    }
+  },
+  "stored_at": "2026-12-27T22:29:42+00:00"
+}

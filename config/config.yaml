@@ -79,6 +79,7 @@ features:
   targets: [any, injury]
   snap_max_distance_m: 100            # crash -> nearest road segment, farther = unmatched
   rush_hours: [[7, 10], [16, 19]]     # local [start, end) on weekdays
+  crash_delay_hours: 72               # crash reports count as complete after this time (live models only)
   # typical traffic speed / taxi profile is computed from data up to this date only, so it never
   # sees validation or test years (= end of the training window of the first rolling fold)
   profile_until: "2021-12-31"
