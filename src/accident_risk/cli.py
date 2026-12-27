@@ -119,6 +119,7 @@ def main(argv: list[str] | None = None) -> int:
     xsub.add_parser("rule", help="apply the 0.02 rule to the logged runs")
     sp = xsub.add_parser("train", help="train the selected model per task and store it in trained_models/")
     sp.add_argument("--no-mlflow", action="store_true")
+    sp.add_argument("--live", action="store_true", help="the version for live use: only features known in time")
     sp = xsub.add_parser("ablate", help="refit without one feature group at a time (continues when interrupted)")
     sp.add_argument("--target", "-t", choices=["any", "injury"])
     sp.add_argument("--horizon", "-H", type=int)
@@ -250,7 +251,7 @@ def _select(cfg, a) -> int:
         only = [(t, h) for t, h in sel.tasks(cfg) if a.target in (None, t) and a.horizon in (None, h)]
         t = sel.ablate(cfg, only)
     elif a.xcmd == "train":
-        t = sel.train(cfg, use_mlflow=not a.no_mlflow)
+        t = sel.train(cfg, use_mlflow=not a.no_mlflow, live=a.live)
     else:
         t = {"rule": sel.apply_rule, "gates": sel.tgcn_gates, "outage": sel.outage, "cost": sel.cost}[a.xcmd](cfg)
     print(t.drop(columns=[c for c in t if c.endswith("_run") or c.endswith("sha256")]).round(4).to_string(index=False))

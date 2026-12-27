@@ -13,7 +13,7 @@ Phase numbers refer to `doc/project_phasing.pdf`.
 | Test harness | P5 | `harness` | **done**, open items below |
 | Baselines (LR, XGBoost) | P6 | `models-deep` | **done** |
 | Advanced models (LSTM, T-GCN, STGCN, GSNet reference) | P7 | `models-deep` | **done**, open items below |
-| Model selection | P8 | `selection` | **done**, waiting for review, open items below |
+| Model selection | P8 | `selection` | **done**, open items below |
 | REST API (FastAPI) | P9 | `api` | not started |
 | Dashboard (Streamlit) | P10 | `dashboard` | not started |
 | Packaging (Docker, CI) | P11 | `deploy` | not started |
@@ -115,7 +115,7 @@ Open items:
 
 Open items:
 
-- [ ] **Owner review** of the two documents (review gate), then merge into `models-deep`.
+- [x] Owner review of the two documents, merged into `models-deep` (2026-12-28).
 - [ ] **24 h horizon:** not offered. If the API must have it, use a count target ("more crashes than usual").
 - [ ] Before going live, decide whether to refit on data up to 2025. The stored models are the evaluated ones
       (trained up to 2023).
@@ -123,11 +123,11 @@ Open items:
 
 ## 7. REST API (P9)
 
-- [ ] **Late data (do this first).** Crash reports are incomplete for about two days, taxi trips come in batches weeks apart, and
-      the traffic feed stopped on 2026-04-30. With these values missing, the stored models rate up to 26 % of the hours Critical
-      instead of 10 %. A version trained on equally late data is right again and loses at most 0.004 PR-AUC
-      (`doc/model_comparison.pdf`, section 10; `selection.outage`). It is measured but **not stored yet**: train and
-      store it for live use.
+- [x] **Late data.** Separate models for live use are trained and stored (`trained_models/*_live`), because crash, taxi and
+      traffic data arrive late or not at all.
+- [ ] Load the `*_live` models and prepare rows with `features.live_features`. The crash data must be updated daily. If they
+      are older than 72 hours, the 7-day means are wrong and the API should say so instead of predicting.
+- [ ] Weather forecast for the predicted hour (the archive used for training ends a few days ago).
 - [ ] `/predict`, `/risk-map`, `/ranking`, `/district/{id}/trend`, `/health`.
 - [ ] Pydantic schemas, model loaded at start-up (`harness.store.load_model`), contract tests.
 - [ ] Online feature computation reusing the P4 feature module (no training/serving skew).

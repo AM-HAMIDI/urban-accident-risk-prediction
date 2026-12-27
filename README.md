@@ -134,12 +134,19 @@ Sources, licences, adapters and reproduction results are in
 XGBoost is used for every task: no deep model beats it by the required 0.02 PR-AUC. The trained models are in
 `trained_models/`.
 
+| Directory | Use |
+|---|---|
+| `xgboost_<target>_h<h>` | evaluation and past data: every feature on time |
+| `xgboost_<target>_h<h>_live` | live use (API): only features that are known in time, because crash reports, taxi trips and traffic speeds arrive late or not at all |
+
 ```python
+from accident_risk.features import live_features
 from accident_risk.harness.store import load_model
 load_model("trained_models/xgboost_any_h1").predict(rows)     # p, level, alert per district and hour
+load_model("trained_models/xgboost_any_h1_live").predict(live_features(rows, delay_hours=72))
 ```
 
-`accident-risk select train` trains and stores them again. All commands are in
+`accident-risk select train` and `accident-risk select train --live` train and store them again. All commands are in
 [`doc/layers/selection_layer.md`](doc/layers/selection_layer.md).
 
 ## Tests

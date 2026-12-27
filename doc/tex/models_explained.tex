@@ -16,7 +16,7 @@ model answers with a probability $p$ between 0 and 1, the \textbf{risk score}.
 
 \textbf{The input.} One row per district and hour with 51 numbers (features) in seven groups. All of them are known at the
 start of the hour. Two simplifications matter in live use: the weather is the observed value of that hour, which stands in for a forecast, and
-crash reports are assumed to arrive at once.
+crash reports are assumed to arrive at once. For live use there is a second set of XGBoost models without the values that arrive late (end of section 4).
 \smallskip
 
 {\small
@@ -230,6 +230,9 @@ the credit.)}
 trees (any 1 h, any 3 h, injury 1 h, injury 3 h)}{tables with mixed features, combinations of conditions, speed, reasons per
 prediction}{it has no idea of order or map: it knows the past and the neighbours only through the features we compute. A value that was never missing in training
 must not be missing later: the default direction is then arbitrary}
+
+\textbf{The live models} (\texttt{xgboost\_\dots\_live}) work in exactly the same way, but with 40 features. They do not ask for crash counts of the last 24 hours, recent taxi pickups or
+current speeds, and take the 7-day crash means from three days earlier.
 
 %------------------------------------------------------------------
 \section{LSTM: reading the hours in order}

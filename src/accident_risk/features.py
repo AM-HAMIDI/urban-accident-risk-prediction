@@ -328,6 +328,31 @@ def build_features(cfg: Config) -> dict:
     return meta
 
 
+# Not known at prediction time in live use: the newest crash counts (reports arrive days late), taxi pickups (published
+# in batches) and traffic speeds (the feed stopped on 2026-04-30). Their typical profiles stay available.
+NOT_LIVE = ["crash_lag1", "crash_lag24", "crash_24h", "injury_24h", "neighbour_crash_24h", "taxi_pickups_lag1",
+            "taxi_pickups_24h", "speed_lag1", "speed_drop", "speed_imputed_share_lag1", "traffic_available"]
+DELAYED = ["crash_7d_mean", "injury_7d_mean", "neighbour_crash_7d_mean"]
+
+
+def live_features(df: pd.DataFrame, delay_hours: int) -> pd.DataFrame:
+    """The feature table as a live system can fill it: without :data:`NOT_LIVE`, and with the 7-day means as they were
+    ``delay_hours`` ago. Those get the suffix ``_late``, so a model for live use refuses ordinary rows and the other
+    way round. ``df`` must hold consecutive hours per district, starting ``delay_hours`` before the first hour needed."""
+    if delay_hours > 168:
+        raise ValueError("crash_lag168 is not known when reports are more than a week late")
+    hours = df["hour_utc"].drop_duplicates()
+    if len(df) != len(hours) * df["district"].nunique() or (hours.diff().iloc[1:] != pd.Timedelta(hours=1)).any():
+        raise ValueError("live_features needs every hour of every district")
+    late = df.groupby("district")[DELAYED].shift(delay_hours).add_suffix("_late")
+    return pd.concat([df.drop(columns=[*NOT_LIVE, *DELAYED], errors="ignore"), late], axis=1)
+
+
+def live_feature_list(feats: list[str]) -> list[str]:
+    """Names in the order of ``feats``, after :func:`live_features`."""
+    return [f"{f}_late" if f in DELAYED else f for f in feats if f not in NOT_LIVE]
+
+
 def check_features(df: pd.DataFrame, meta: dict) -> list:
     """Structural and leakage checks on a feature table (same Check objects as the data layer)."""
     from .validate import Check
@@ -382,4 +407,4 @@ def load_features(cfg: Config, columns: list[str] | None = None) -> tuple[pd.Dat
 
 
 __all__ = ["FeatureInputs", "build_feature_frame", "build_features", "load_features", "load_inputs",
-           "target_columns", "lag", "past_sum", "future_any"]
+           "target_columns", "live_features", "live_feature_list", "lag", "past_sum", "future_any"]

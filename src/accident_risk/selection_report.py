@@ -351,7 +351,7 @@ class Report:
         t["row"] = [s if m == "stored" else f"{s}|{m}" for s, m in zip(t["scenario"], t["model"])]
         names = {r: r[0].upper() + r[1:] for r in t["row"].unique()}
         late = next(r for r in names if "|" in r)
-        names[late] = "Same, model trained for it"
+        names[late] = "All three late, live model"
         order = [r for r in names if r != late]
         order.insert(order.index(late.split("|")[0]) + 1, late)
         return t, {r: names[r] for r in order}
@@ -696,16 +696,27 @@ class Report:
         rows.append(["Right values", *(f"{100 * o.loc[('everything on time', t, h), 'observed']:.0f}\\,\\% / 10\\,\\%"
                                         for t, h in self.tasks)])
         self.latex("outage", ["Situation", *(short(t, h) for t, h in self.tasks)], rows, "lrrrr", (len(rows) - 1,))
+        live = o.xs(next(k for k in names if "|" in k)).join(o.xs("everything on time"), rsuffix="_ordinary")
+        rows = []
+        for t, h in self.tasks:
+            r = live.loc[(t, h)]
+            crit = [pd.read_csv(self.sel / f"{task_name(t, h)}{x}" / "levels_test.csv").set_index("level").loc["Critical"]
+                    for x in ("", "_live")]
+            rows.append([short(t, h), f4(r.test_pr_auc_ordinary), f4(r.test_pr_auc), sign(r.test_change),
+                         f"{sign(r.ci_low)} to {sign(r.ci_high)}", f4(r.brier_ordinary), f4(r.brier),
+                         *(f"{100 * c.crash_rate:.1f}\\,\\%" for c in crit)])
+        self.latex("live", ["Task", "PR-AUC", "live", "Change", "95\\,\\% interval", "Brier", "live", "Critical", "live"],
+                   rows, "lrrrrrrrr")
         c = pd.read_csv(self.sel / "cost.csv")
         self.latex("cost", ["Model", "Training, s", "One request, ms", "Stored size, KB", "Hours of input"],
                    [[NAMES[r.model], f"{r.fit_seconds:,.0f}", f"{r.request_ms:.1f}", f"{r.size_kb:,.0f}",
                      str(r.hours_of_input)] for r in c.itertuples()], "lrrrr")
-        q = pd.read_csv(self.sel / "stored_models.csv")
-        self.latex("stored", ["Stored model", "Trees", "Size, KB", "Test PR-AUC", "Evaluated run", "Medium from", "High from",
+        q = pd.concat([pd.read_csv(self.sel / f"stored_models{x}.csv") for x in ("", "_live")], ignore_index=True)
+        self.latex("stored", ["Stored model", "Trees", "Size, KB", "Test PR-AUC", "Medium from", "High from",
                               "Critical from", "Alert from"],
                    [[rf"\texttt{{{r.name}}}".replace("_", r"\_"), str(r.trees), f"{r.size_kb:,}", f4(r.test_pr_auc),
-                     f4(r.evaluated_run_pr_auc), f3(r.cut_Medium), f3(r.cut_High), f3(r.cut_Critical), f3(r.threshold)]
-                    for r in q.itertuples(index=False)], "lrrrrrrrr")
+                     f3(r.cut_Medium), f3(r.cut_High), f3(r.cut_Critical), f3(r.threshold)]
+                    for r in q.itertuples(index=False)], "lrrrrrrr", (len(self.tasks),))
 
     def all(self) -> list[Path]:
         for k in dir(self):
