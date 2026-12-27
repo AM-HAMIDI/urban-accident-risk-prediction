@@ -63,6 +63,7 @@ probability.
 | `xgboost` | histogram trees; missing values passed on as they are; `scale_pos_weight` = class ratio; number of trees from early stopping on PR-AUC; exact TreeSHAP values |
 | `lstm` | one sequence of 24 hours per district with shared weights; it cannot see neighbouring districts |
 | `tgcn` | the authors' cell and Laplacian; 12 hours. Their graph convolution reads one value per node, so a subclass widens it to F features. With F = 1 it gives exactly the upstream output (tested) |
+| | **Defect in the upstream cell:** it splits the gate values along the district list instead of per district, so nearly every district gets gates computed for another one. Default `gates="upstream"` keeps the published code; `gates="district"` follows the equations of the paper. Comparison: `doc/model_comparison.pdf`, section 6 |
 | `stgcn` | the upstream network unmodified, with F input channels; 12 hours; scaled Chebyshev Laplacian |
 
 **Windows.** The deep models read `[batch, hours, districts, features]`. The window for hour t ends at t. At
@@ -170,4 +171,4 @@ Budgets, search, significance, calibration, training times and limitations are i
 * Rolling folds use the same hyperparameters as the main run. XGBoost is tuned on 2024, and 2024 is also the
   validation year of the third fold, so that fold is slightly optimistic.
 * The bootstrap interval is slightly too narrow when there are few weeks (see `significance.py`).
-* Model selection belongs to P8. Nothing is selected or registered here.
+* Selection, stored models and how each model works: [`selection_layer.md`](selection_layer.md).

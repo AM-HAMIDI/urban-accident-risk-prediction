@@ -1,0 +1,15 @@
+% written by `accident-risk select report`
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+\textbf{Model} & \textbf{PR-AUC} & \textbf{Lift} & \textbf{ROC-AUC} & \textbf{Brier} & \textbf{Prec.} & \textbf{Recall} & \textbf{F1} & \textbf{PR-AUC, folds} & \textbf{Critical} \\
+\midrule
+STGCN & \textbf{0.8989} & 1.29 & 0.8018 & 0.1606 & 0.769 & 0.931 & 0.842 & 0.8977 $\pm$ 0.0037 & 0.976 \\
+XGBoost & 0.8988 & 1.29 & 0.8014 & 0.1606 & 0.770 & 0.929 & 0.842 & 0.8980 $\pm$ 0.0038 & 0.977 \\
+T-GCN & 0.8987 & 1.29 & 0.8012 & 0.1606 & 0.771 & 0.929 & 0.842 & 0.8979 $\pm$ 0.0043 & 0.977 \\
+LSTM & 0.8981 & 1.29 & 0.7999 & 0.1612 & 0.758 & 0.945 & 0.841 & 0.8972 $\pm$ 0.0039 & 0.979 \\
+Historical rate & 0.8918 & 1.28 & 0.7932 & 0.1631 & 0.767 & 0.932 & 0.842 & 0.8933 $\pm$ 0.0033 & 0.964 \\
+Logistic regression & 0.8876 & 1.28 & 0.7819 & 0.1675 & 0.754 & 0.939 & 0.836 & 0.8885 $\pm$ 0.0032 & 0.971 \\
+District rate & 0.7730 & 1.11 & 0.6150 & 0.2044 & 0.696 & 1.000 & 0.821 & 0.7834 $\pm$ 0.0012 & 0.839 \\
+Prior & 0.6958 & 1.00 & 0.5000 & 0.2117 & 0.696 & 1.000 & 0.821 & 0.7045 $\pm$ 0.0006 & -- \\
+\bottomrule
+\end{tabular}

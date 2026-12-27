@@ -1,0 +1,11 @@
+% written by `accident-risk select report`
+\begin{tabular}{lrlrrrl}
+\toprule
+\textbf{Task} & \textbf{XGBoost} & \textbf{Best deep model} & \textbf{Gain} & \textbf{95\,\% interval} & \textbf{Needed} & \textbf{Selected} \\
+\midrule
+any, 1 h & 0.6308 & STGCN 0.6322 & $+0.0014$ & $+0.0002$ to $+0.0032$ & $+0.02$ & \textbf{XGBoost} \\
+any, 3 h & 0.8988 & STGCN 0.8989 & $+0.0001$ & $-0.0004$ to $+0.0007$ & $+0.02$ & \textbf{XGBoost} \\
+injury, 1 h & 0.1623 & STGCN 0.1632 & $+0.0009$ & $-0.0003$ to $+0.0020$ & $+0.02$ & \textbf{XGBoost} \\
+injury, 3 h & 0.3889 & T-GCN 0.3887 & $-0.0002$ & $-0.0021$ to $+0.0015$ & $+0.02$ & \textbf{XGBoost} \\
+\bottomrule
+\end{tabular}
