@@ -1,0 +1,17 @@
+% written by `accident-risk select report`
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Model} & \textbf{any, 1 h} & \textbf{any, 3 h} & \textbf{injury, 1 h} & \textbf{injury, 3 h} \\
+\midrule
+STGCN & $+0.0014$ & $+0.0001$ & $+0.0009$ & $-0.0009$ \\
+ & {\footnotesize $+0.0002$ to $+0.0032$} & {\footnotesize $-0.0004$ to $+0.0007$} & {\footnotesize $-0.0003$ to $+0.0020$} & {\footnotesize $-0.0027$ to $+0.0008$} \\
+T-GCN & $-0.0006$ & $-0.0001$ & $+0.0004$ & $-0.0002$ \\
+ & {\footnotesize $-0.0018$ to $+0.0005$} & {\footnotesize $-0.0006$ to $+0.0004$} & {\footnotesize $-0.0011$ to $+0.0020$} & {\footnotesize $-0.0021$ to $+0.0015$} \\
+LSTM & $-0.0023$ & $-0.0007$ & $-0.0019$ & $-0.0023$ \\
+ & {\footnotesize $-0.0031$ to $-0.0014$} & {\footnotesize $-0.0012$ to $-0.0002$} & {\footnotesize $-0.0030$ to $-0.0010$} & {\footnotesize $-0.0040$ to $-0.0006$} \\
+Logistic regression & $-0.0153$ & $-0.0111$ & $-0.0067$ & $-0.0149$ \\
+ & {\footnotesize $-0.0170$ to $-0.0139$} & {\footnotesize $-0.0122$ to $-0.0101$} & {\footnotesize $-0.0083$ to $-0.0053$} & {\footnotesize $-0.0175$ to $-0.0120$} \\
+Historical rate & $-0.0147$ & $-0.0069$ & $-0.0111$ & $-0.0156$ \\
+ & {\footnotesize $-0.0189$ to $-0.0111$} & {\footnotesize $-0.0094$ to $-0.0047$} & {\footnotesize $-0.0137$ to $-0.0082$} & {\footnotesize $-0.0203$ to $-0.0107$} \\
+\bottomrule
+\end{tabular}

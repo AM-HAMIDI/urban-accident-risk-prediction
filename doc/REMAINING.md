@@ -13,7 +13,7 @@ Phase numbers refer to `doc/project_phasing.pdf`.
 | Test harness | P5 | `harness` | **done**, open items below |
 | Baselines (LR, XGBoost) | P6 | `models-deep` | **done** |
 | Advanced models (LSTM, T-GCN, STGCN, GSNet reference) | P7 | `models-deep` | **done**, open items below |
-| Model selection | P8 | `selection` | not started |
+| Model selection | P8 | `selection` | **done**, waiting for review, open items below |
 | REST API (FastAPI) | P9 | `api` | not started |
 | Dashboard (Streamlit) | P10 | `dashboard` | not started |
 | Packaging (Docker, CI) | P11 | `deploy` | not started |
@@ -102,19 +102,34 @@ Open items:
 - [x] GSNet run on its own Chicago benchmark, as a reference point only.
 - [x] GPU / runtime budget: a CPU is enough (at most 1 min per epoch on one core).
 
-## 6. Model selection (P8)
+## 6. Model selection (P8), done (`doc/layers/selection_layer.md`)
 
-- [ ] Ablation per feature group (weather, traffic, calendar, neighbours).
-- [ ] Error analysis by district, hour, weekday / weekend and weather.
-- [ ] Cost table (training time, prediction latency, adapter size).
-- [ ] Selection rule: a deep model must beat XGBoost by ≥ 0.02 test PR-AUC, otherwise the simpler
-      model wins.
-- [ ] Freeze the risk-level thresholds and register the selected model.
+- [x] Ablation per feature group (`reports/selection/ablation.csv`).
+- [x] Error analysis by district, hour, weekday / weekend, weather and month.
+- [x] Cost table (training time, time per request, stored size).
+- [x] Selection rule: a deep model must beat XGBoost by ≥ 0.02 test PR-AUC, otherwise the simpler
+      model wins. **XGBoost is selected for all four tasks.**
+- [x] Freeze the risk-level thresholds and register the selected model (`trained_models/`, MLflow).
+- [x] Documents: `doc/model_comparison.pdf`, `doc/models_explained.pdf`.
+- [x] T-GCN gate defect in the published code: corrected version trained, does not change the choice.
+
+Open items:
+
+- [ ] **Owner review** of the two documents (review gate), then merge into `models-deep`.
+- [ ] **24 h horizon:** not offered. If the API must have it, use a count target ("more crashes than usual").
+- [ ] Before going live, decide whether to refit on data up to 2025. The stored models are the evaluated ones
+      (trained up to 2023).
+- [ ] Storing works for XGBoost only; the deep models would need `save` / `restore` in their adapters.
 
 ## 7. REST API (P9)
 
+- [ ] **Late data (do this first).** Crash reports are incomplete for about two days, taxi trips come in batches weeks apart, and
+      the traffic feed stopped on 2026-04-30. With these values missing, the stored models rate up to 26 % of the hours Critical
+      instead of 10 %. A version trained on equally late data is right again and loses at most 0.004 PR-AUC
+      (`doc/model_comparison.pdf`, section 10; `selection.outage`). It is measured but **not stored yet**: train and
+      store it for live use.
 - [ ] `/predict`, `/risk-map`, `/ranking`, `/district/{id}/trend`, `/health`.
-- [ ] Pydantic schemas, model loaded from the registry at start-up, contract tests.
+- [ ] Pydantic schemas, model loaded at start-up (`harness.store.load_model`), contract tests.
 - [ ] Online feature computation reusing the P4 feature module (no training/serving skew).
 
 ## 8. Dashboard (P10)

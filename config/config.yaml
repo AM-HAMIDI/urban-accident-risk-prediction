@@ -26,6 +26,8 @@ paths:
   figures: reports/figures
   features: dataset/features
   harness: reports/harness
+  selection: reports/selection
+  trained_models: trained_models      # stored models: weights + card.json, in git
 
 socrata:
   domain: data.cityofchicago.org
@@ -119,3 +121,10 @@ harness:
     tgcn: {window: 6, epochs: 30, patience: 4}      # validation PR-AUC 0.6335
     stgcn: {lr: 0.0003, epochs: 30, patience: 4}    # validation PR-AUC 0.6351
     lstm: {weight_decay: 0.01, epochs: 30, patience: 4}   # validation PR-AUC 0.6324
+
+# --------------------------------------------------------------------------- Phase 8: model selection
+selection:
+  baseline: xgboost
+  challengers: [lstm, tgcn, stgcn]
+  min_gain: 0.02                      # fixed before testing: a deep model must win by this much test PR-AUC
+  tasks: [[any, 1], [any, 3], [injury, 1], [injury, 3]]     # 24 h is left out: positive in 99.95 % of rows

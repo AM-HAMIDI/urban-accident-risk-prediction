@@ -32,10 +32,11 @@ def _flat(d: dict, prefix: str = "") -> dict:
 
 class RunLogger:
     def __init__(self, cfg: Config, run_name: str, params: dict, tags: dict | None = None,
-                 use_mlflow: bool | None = None):
+                 use_mlflow: bool | None = None, directory: Path | None = None):
+        """``directory`` replaces the default run directory, e.g. for entries that are not harness runs."""
         t = cfg["harness"].get("tracking", {})
         self.run_id = f"{utcnow():%Y%m%dT%H%M%S%f}_{re.sub(r'[^A-Za-z0-9_.-]', '_', run_name)}"
-        self.dir = cfg.paths.harness / "runs" / self.run_id
+        self.dir = directory or cfg.paths.harness / "runs" / self.run_id
         self.dir.mkdir(parents=True, exist_ok=True)
         self.params, self.metrics = dict(params), {}
         write_json(self.dir / "params.json", self.params)

@@ -17,6 +17,7 @@
     accident-risk harness search --model M --setting k=v,k=v ...          Phase 7: settings of a deep model
     accident-risk models verify | fetch [-m NAME]         Phases 6-7: pinned upstream model sources
     accident-risk models benchmark -m NAME                Phase 7: rerun a paper's model on its own data
+    accident-risk select rule | train | ablate | gates | outage | cost | report       Phase 8: choose, train and store the model
 
 (``python -m accident_risk ...`` works the same way.)
 """
@@ -113,6 +114,19 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--epochs", type=int, help="default: the upstream maximum, see models/benchmarks.py")
     sp.add_argument("--steps", type=int, help="time steps ahead (tgcn: 15 min each, stgcn: 5 min, gsnet: 1 h)")
 
+    xp = sub.add_parser("select", help="Phase 8: choose the model, train and store it, ablation, report")
+    xsub = xp.add_subparsers(dest="xcmd", required=True)
+    xsub.add_parser("rule", help="apply the 0.02 rule to the logged runs")
+    sp = xsub.add_parser("train", help="train the selected model per task and store it in trained_models/")
+    sp.add_argument("--no-mlflow", action="store_true")
+    sp = xsub.add_parser("ablate", help="refit without one feature group at a time (continues when interrupted)")
+    sp.add_argument("--target", "-t", choices=["any", "injury"])
+    sp.add_argument("--horizon", "-H", type=int)
+    xsub.add_parser("gates", help="T-GCN with the gate defect of its published code corrected")
+    xsub.add_parser("outage", help="score the stored models with a live source missing")
+    xsub.add_parser("cost", help="size and time per request of every model")
+    xsub.add_parser("report", help="figures and LaTeX tables of the comparison and model documents")
+
     a = p.parse_args(argv)
     setup_logging(a.log_level)
     cfg = load_config(a.config)
@@ -169,6 +183,8 @@ def main(argv: list[str] | None = None) -> int:
         return _harness(cfg, a)
     elif a.cmd == "models":
         return _models(cfg, a)
+    elif a.cmd == "select":
+        return _select(cfg, a)
     return 0
 
 
@@ -221,6 +237,23 @@ def _harness(cfg, a) -> int:
         from .models.search import search
         t = search(cfg, a.model, [_params(s.split(",")) for s in a.setting], a.target, a.horizon)
         print(t[["setting", "val_pr_auc", "best_epoch", "epochs_run", "fit_seconds"]].to_string(index=False))
+    return 0
+
+
+def _select(cfg, a) -> int:
+    from . import selection as sel
+    if a.xcmd == "report":
+        from .selection_report import make_report
+        print("\n".join(str(f) for f in make_report(cfg)))
+        return 0
+    if a.xcmd == "ablate":
+        only = [(t, h) for t, h in sel.tasks(cfg) if a.target in (None, t) and a.horizon in (None, h)]
+        t = sel.ablate(cfg, only)
+    elif a.xcmd == "train":
+        t = sel.train(cfg, use_mlflow=not a.no_mlflow)
+    else:
+        t = {"rule": sel.apply_rule, "gates": sel.tgcn_gates, "outage": sel.outage, "cost": sel.cost}[a.xcmd](cfg)
+    print(t.drop(columns=[c for c in t if c.endswith("_run") or c.endswith("sha256")]).round(4).to_string(index=False))
     return 0
 
 

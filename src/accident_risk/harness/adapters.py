@@ -79,6 +79,15 @@ class ModelAdapter(ABC):
     def get_params(self) -> dict:
         return {"model": self.name, "n_features": len(self.features), **self.params}
 
+    def save(self, directory) -> dict:
+        """Write the fitted weights into ``directory``; return the rest of the fitted state (JSON types only).
+        Used by :mod:`accident_risk.harness.store`."""
+        raise NotImplementedError(f"{self.name} cannot be stored yet: implement save and restore")
+
+    def restore(self, directory, state: dict) -> "ModelAdapter":
+        """The opposite of :meth:`save`; returns self, ready to predict."""
+        raise NotImplementedError(f"{self.name} cannot be stored yet: implement save and restore")
+
 
 class TrainOnlyPreprocessor:
     """Median imputation + standardisation fitted on the training rows only. Works column by column,

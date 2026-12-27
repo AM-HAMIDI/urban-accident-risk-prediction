@@ -270,3 +270,16 @@ def test_stgcn_wrapper_only_reorders_axes():
     torch.testing.assert_close(net(x), net.net(x.permute(0, 3, 1, 2))[:, 0, 0])
     with pytest.raises(ValueError, match="window"):
         build_stgcn(CHAIN, 5, 9, 0.0)
+
+
+@pytest.mark.parametrize("gates, reach", [("upstream", {1, 2, 3, 4}), ("district", {1, 2, 3})])
+def test_tgcn_gates_belong_to_their_own_district(gates, reach):
+    """One hour of a graph convolution inside a graph convolution reaches two borders: 1-2-3 on the chain 1-2-3-4.
+    The published cell mixes up the districts and also reads district 4."""
+    from accident_risk.models.tgcn.adapter import TGCNNet
+    torch.manual_seed(0)
+    net = TGCNNet(CHAIN, 5, 8, 0.0, gates).eval()
+    x = torch.randn(1, 3, 4, 5, requires_grad=True)
+    net(x)[0, 0].backward()
+    seen = x.grad[0, -1].abs().sum(-1) > 0                                # last hour, input of every district
+    assert {d for d, s in zip(DISTRICTS, seen) if s} == reach

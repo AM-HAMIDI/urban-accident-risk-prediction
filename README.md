@@ -33,7 +33,7 @@ review gate per phase) is in `doc/project_phasing.pdf`.
 | P4 | Align and build features: 22 × hour table, 51 features, 6 targets | **done** (`harness` branch) | [`doc/layers/harness_layer.md`](doc/layers/harness_layer.md) |
 | P5 | Test harness: split + folds, adapters, single evaluator, MLflow, reference models | **done** (`harness` branch) | [`doc/layers/harness_layer.md`](doc/layers/harness_layer.md) |
 | P6–P7 | Baselines and advanced models: LR, XGBoost, LSTM, T-GCN, STGCN | **done** (`models-deep` branch), [results](doc/P6_P7_RESULTS.md): no deep model beats XGBoost by 0.02 PR-AUC | [`doc/layers/models_layer.md`](doc/layers/models_layer.md) |
-| P8 | Model selection | planned | — |
+| P8 | Model selection: XGBoost chosen, trained and stored for 4 tasks | **done** (`selection` branch): [comparison](doc/model_comparison.pdf), [models explained](doc/models_explained.pdf) | [`doc/layers/selection_layer.md`](doc/layers/selection_layer.md) |
 | P9–P12 | API, dashboard, packaging, Tehran transfer | planned | — |
 
 Open items for every layer, and the final verification checklist, are in
@@ -52,11 +52,13 @@ src/accident_risk/        Python package
   features.py             Phase 4: district x hour feature table, targets, feature checks
   harness/                Phase 5: split, adapters, evaluate, tracking, runner, report
   models/                 Phases 6-7: one directory per model (upstream source + adapter), benchmarks
+  selection.py            Phase 8: selection rule, final training, ablation, missing sources, cost
   visualize.py, quality.py  figures, HTML and Markdown reports
   cli.py                  `accident-risk` command line
 test/                     unit tests, updater tests, data tests on dataset/clean
 dataset/                  raw/, clean/, archive/ (git-ignored, rebuilt by the CLI)
-reports/                  data quality report, figures, data_report.html, harness/ (model comparison)
+trained_models/           the selected models: weights + card.json, loaded by the API
+reports/                  data quality report, figures, data_report.html, harness/, selection/
 mlruns/                   MLflow tracking store (git-ignored)
 doc/                      design, phasing plan, layer documents, remaining work
 ```
@@ -126,6 +128,19 @@ accident-risk models benchmark -m tgcn   # train a paper's model on the paper's 
 
 Sources, licences, adapters and reproduction results are in
 [`doc/layers/models_layer.md`](doc/layers/models_layer.md).
+
+## Selected model
+
+XGBoost is used for every task: no deep model beats it by the required 0.02 PR-AUC. The trained models are in
+`trained_models/`.
+
+```python
+from accident_risk.harness.store import load_model
+load_model("trained_models/xgboost_any_h1").predict(rows)     # p, level, alert per district and hour
+```
+
+`accident-risk select train` trains and stores them again. All commands are in
+[`doc/layers/selection_layer.md`](doc/layers/selection_layer.md).
 
 ## Tests
 
