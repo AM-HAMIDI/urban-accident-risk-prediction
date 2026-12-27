@@ -35,7 +35,8 @@ review gate per phase) is in `doc/project_phasing.pdf`.
 | P6–P7 | Baselines and advanced models: LR, XGBoost, LSTM, T-GCN, STGCN | **done** (`models-deep` branch), [results](doc/P6_P7_RESULTS.md): no deep model beats XGBoost by 0.02 PR-AUC | [`doc/layers/models_layer.md`](doc/layers/models_layer.md) |
 | P8 | Model selection: XGBoost chosen, trained and stored for 4 tasks | **done** (`selection` branch): [comparison](doc/model_comparison.pdf), [models explained](doc/models_explained.pdf) | [`doc/layers/selection_layer.md`](doc/layers/selection_layer.md) |
 | P9 | REST API | **done** (`api` branch) | [`doc/layers/api_layer.md`](doc/layers/api_layer.md) |
-| P10–P12 | Dashboard, packaging, Tehran transfer | planned | — |
+| P10 | Dashboard | **done** (`dashboard` branch) | [`doc/layers/dashboard_layer.md`](doc/layers/dashboard_layer.md) |
+| P11–P12 | Packaging, Tehran transfer | planned | — |
 
 Open items for every layer, and the final verification checklist, are in
 [`doc/REMAINING.md`](doc/REMAINING.md).
@@ -54,6 +55,7 @@ src/accident_risk/        Python package
   harness/                Phase 5: split, adapters, evaluate, tracking, runner, report
   models/                 Phases 6-7: one directory per model (upstream source + adapter), benchmarks
   api/                    Phase 9: FastAPI endpoints, live features, weather forecast
+  dashboard/              Phase 10: Streamlit page on top of the API
   selection.py            Phase 8: selection rule, final training, ablation, missing sources, cost
   visualize.py, quality.py  figures, HTML and Markdown reports
   cli.py                  `accident-risk` command line
@@ -151,10 +153,11 @@ load_model("trained_models/xgboost_any_h1_live").predict(live_features(rows, del
 `accident-risk select train` and `accident-risk select train --live` train and store them again. All commands are in
 [`doc/layers/selection_layer.md`](doc/layers/selection_layer.md).
 
-## REST API
+## REST API and dashboard
 
 ```bash
 accident-risk serve        # http://127.0.0.1:8000/docs
+accident-risk dashboard    # second terminal: http://127.0.0.1:8501
 ```
 
 Risk for any hour from March 2018 to three days ahead: one district, all districts as a map or ranking, or a trend.
