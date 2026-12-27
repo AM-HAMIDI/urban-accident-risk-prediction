@@ -129,3 +129,15 @@ selection:
   challengers: [lstm, tgcn, stgcn]
   min_gain: 0.02                      # fixed before testing: a deep model must win by this much test PR-AUC
   tasks: [[any, 1], [any, 3], [injury, 1], [injury, 3]]     # 24 h is left out: positive in 99.95 % of rows
+
+# --------------------------------------------------------------------------- Phase 9: REST API
+api:
+  host: 127.0.0.1                     # only this computer; 0.0.0.0 opens it to the network
+  port: 8000
+  forecast_api: https://api.open-meteo.com/v1/forecast
+  forecast_days: 3                    # full local days after today that can be asked for
+  forecast_ttl_minutes: 60            # download a new forecast after this time
+  forecast_max_age_hours: 12          # use an old forecast this long when the service does not answer
+  crash_complete_hours: 48            # the newest reports in a download are incomplete; drop this many hours
+  crash_age_warn_days: 7
+  crash_age_max_days: 84              # tested up to here: reports/api/crash_age.csv

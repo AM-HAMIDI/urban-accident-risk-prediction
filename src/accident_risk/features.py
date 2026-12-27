@@ -39,6 +39,7 @@ from .quality import QualityLog
 WEATHER_VARS = ["temperature_2m", "relative_humidity_2m", "precipitation", "rain", "snowfall", "snow_depth",
                 "wind_speed_10m", "wind_gusts_10m", "cloud_cover", "weather_code"]
 META = ["district", "hour_utc"]
+PROFILES = {"traffic": "speed_typical", "taxi": "taxi_pickups_typical"}
 
 
 # --------------------------------------------------------------------------- array helpers  [H, D]
@@ -108,6 +109,7 @@ class FeatureInputs:
     taxi: pd.DataFrame | None = None             # area, hour_utc, pickups, city_feed_gap
     taxi_weights: pd.DataFrame | None = None     # area, district, w_src
     weather: pd.DataFrame | None = None          # district, hour_utc, WEATHER_VARS, was_imputed
+    profiles: pd.DataFrame | None = None         # district, hour, dow, PROFILES; when traffic and taxi are not given
     versions: dict = field(default_factory=dict)
 
 
@@ -258,6 +260,14 @@ def build_feature_frame(inp: FeatureInputs, cfg: Config, start: pd.Timestamp | N
         add("taxi", "taxi_pickups_typical", profile(P, local_ext, until_mask))
         q.stats["taxi_available_share"] = round(float(np.mean(~np.isnan(lag(P, 1)[pad:]))), 4)
 
+    # ---- typical speed and pickups from a finished table (the API has neither traffic nor taxi data of today)
+    if inp.profiles is not None:
+        slot = pd.MultiIndex.from_arrays([np.tile(D, len(hours_ext)), np.repeat(hr, len(D)), np.repeat(dow, len(D))])
+        known = inp.profiles.set_index(["district", "hour", "dow"])
+        for group, name in PROFILES.items():
+            if name not in cols:
+                add(group, name, known[name].reindex(slot).to_numpy(dtype="float64").reshape(-1, len(D)))
+
     # ---- weather (bin t, forecast)
     if inp.weather is not None:
         wx = {v: pivot(inp.weather, "district", v, hours_ext, D) for v in [*WEATHER_VARS, "was_imputed"]}
@@ -335,17 +345,46 @@ NOT_LIVE = ["crash_lag1", "crash_lag24", "crash_24h", "injury_24h", "neighbour_c
 DELAYED = ["crash_7d_mean", "injury_7d_mean", "neighbour_crash_7d_mean"]
 
 
-def live_features(df: pd.DataFrame, delay_hours: int) -> pd.DataFrame:
+def live_features(df: pd.DataFrame, delay_hours: int, known_until: pd.Timestamp | None = None) -> pd.DataFrame:
     """The feature table as a live system can fill it: without :data:`NOT_LIVE`, and with the 7-day means as they were
     ``delay_hours`` ago. Those get the suffix ``_late``, so a model for live use refuses ordinary rows and the other
-    way round. ``df`` must hold consecutive hours per district, starting ``delay_hours`` before the first hour needed."""
-    if delay_hours > 168:
-        raise ValueError("crash_lag168 is not known when reports are more than a week late")
-    hours = df["hour_utc"].drop_duplicates()
-    if len(df) != len(hours) * df["district"].nunique() or (hours.diff().iloc[1:] != pd.Timedelta(hours=1)).any():
-        raise ValueError("live_features needs every hour of every district")
-    late = df.groupby("district")[DELAYED].shift(delay_hours).add_suffix("_late")
-    return pd.concat([df.drop(columns=[*NOT_LIVE, *DELAYED], errors="ignore"), late], axis=1)
+    way round.
+
+    ``known_until`` is the end of the last hour whose crash reports are complete. Rows more than ``delay_hours`` after
+    it use the newest complete week instead of counting the missing days as crash-free. ``crash_lag168`` steps back
+    whole weeks until its hour is known.
+
+    ``df`` must hold every hour of every district in the order (hour, district), and reach back to the values needed."""
+    D = df["district"].nunique()
+    hours = pd.DatetimeIndex(df["hour_utc"].iloc[::D])
+    grid = len(df) == len(hours) * D and (df["hour_utc"].to_numpy().reshape(-1, D) == hours.to_numpy()[:, None]).all() \
+        and (df["district"].to_numpy().reshape(-1, D) == df["district"].to_numpy()[:D]).all()
+    if not grid or (np.diff(hours.to_numpy()) != np.timedelta64(1, "h")).any():
+        raise ValueError("live_features needs every hour of every district, ordered by (hour, district)")
+    h = np.arange(len(hours))
+    delay = np.full(len(h), int(delay_hours))
+    if known_until is not None:
+        delay = np.maximum(delay, np.ceil((hours - known_until) / pd.Timedelta(hours=1)).astype(int))
+    weeks = np.ceil((delay + 1) / 168).astype(int)                      # hour t-168*weeks is over at t-delay
+
+    def take(col: str, src: np.ndarray) -> np.ndarray:
+        x = df[col].to_numpy(dtype="float32").reshape(-1, D)
+        return np.where((src >= 0)[:, None], x[np.maximum(src, 0)], np.nan).astype("float32").ravel()
+
+    out = df.drop(columns=[*NOT_LIVE, *DELAYED], errors="ignore")
+    if "crash_lag168" in df:
+        out["crash_lag168"] = take("crash_lag168", h - 168 * (weeks - 1))
+    return out.assign(**{f"{c}_late": take(c, h - delay) for c in DELAYED})
+
+
+def load_profiles(cfg: Config) -> pd.DataFrame:
+    """Typical speed and taxi pickups per district, local hour and weekday, read from the feature table. They are the
+    same in every week, so two weeks of the table hold all of them."""
+    f = cfg.paths.features / "district_hour.parquet"
+    a = pd.Timestamp(cfg["features"]["profile_until"], tz="UTC")
+    t = pd.read_parquet(f, columns=[*META, "hour", "dow", *PROFILES.values()],
+                        filters=[("hour_utc", ">=", a - pd.Timedelta(days=15)), ("hour_utc", "<", a)])
+    return t.drop_duplicates(["district", "hour", "dow"])[["district", "hour", "dow", *PROFILES.values()]]
 
 
 def live_feature_list(feats: list[str]) -> list[str]:
@@ -407,4 +446,4 @@ def load_features(cfg: Config, columns: list[str] | None = None) -> tuple[pd.Dat
 
 
 __all__ = ["FeatureInputs", "build_feature_frame", "build_features", "load_features", "load_inputs",
-           "target_columns", "live_features", "live_feature_list", "lag", "past_sum", "future_any"]
+           "target_columns", "live_features", "live_feature_list", "load_profiles", "lag", "past_sum", "future_any"]

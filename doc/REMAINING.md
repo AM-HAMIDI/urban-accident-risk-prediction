@@ -14,7 +14,7 @@ Phase numbers refer to `doc/project_phasing.pdf`.
 | Baselines (LR, XGBoost) | P6 | `models-deep` | **done** |
 | Advanced models (LSTM, T-GCN, STGCN, GSNet reference) | P7 | `models-deep` | **done**, open items below |
 | Model selection | P8 | `selection` | **done**, open items below |
-| REST API (FastAPI) | P9 | `api` | not started |
+| REST API (FastAPI) | P9 | `api` | **done**, waiting for review |
 | Dashboard (Streamlit) | P10 | `dashboard` | not started |
 | Packaging (Docker, CI) | P11 | `deploy` | not started |
 | Tehran transfer and final report | P12 | `tehran` | not started |
@@ -121,16 +121,16 @@ Open items:
       (trained up to 2023).
 - [ ] Storing works for XGBoost only; the deep models would need `save` / `restore` in their adapters.
 
-## 7. REST API (P9)
+## 7. REST API (P9), done (`doc/layers/api_layer.md`)
 
-- [x] **Late data.** Separate models for live use are trained and stored (`trained_models/*_live`), because crash, taxi and
-      traffic data arrive late or not at all.
-- [ ] Load the `*_live` models and prepare rows with `features.live_features`. The crash data must be updated daily. If they
-      are older than 72 hours, the 7-day means are wrong and the API should say so instead of predicting.
-- [ ] Weather forecast for the predicted hour (the archive used for training ends a few days ago).
-- [ ] `/predict`, `/risk-map`, `/ranking`, `/district/{id}/trend`, `/health`.
-- [ ] Pydantic schemas, model loaded at start-up (`harness.store.load_model`), contract tests.
-- [ ] Online feature computation reusing the P4 feature module (no training/serving skew).
+- [x] `/predict`, `/risk-map`, `/ranking`, `/district/{id}/trend`, `/health`, with the `*_live` models.
+- [x] Pydantic schemas, models loaded at start-up, contract tests.
+- [x] Online features from the P4 module; identical to the training rows for past hours.
+- [x] Weather forecast, and a measured limit for old crash data (84 days).
+- [ ] **Owner review**, then merge.
+- [ ] Run `accident-risk update -s crashes`: the local crash data end on 2026-11-03.
+- [ ] Error of a forecast made days ahead: not measured.
+- [ ] Login and rate limit before the API is opened to a network.
 
 ## 8. Dashboard (P10)
 
