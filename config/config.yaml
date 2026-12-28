@@ -141,3 +141,9 @@ api:
   crash_complete_hours: 48            # the newest reports in a download are incomplete; drop this many hours
   crash_age_warn_days: 7
   crash_age_max_days: 84              # tested up to here: reports/api/crash_age.csv
+
+# --------------------------------------------------------------------------- Phase 10: dashboard
+dashboard:
+  host: 127.0.0.1
+  port: 8501
+  api_url: http://127.0.0.1:8000      # the environment variable ACCIDENT_RISK_API takes precedence

@@ -15,7 +15,7 @@ Phase numbers refer to `doc/project_phasing.pdf`.
 | Advanced models (LSTM, T-GCN, STGCN, GSNet reference) | P7 | `models-deep` | **done**, open items below |
 | Model selection | P8 | `selection` | **done**, open items below |
 | REST API (FastAPI) | P9 | `api` | **done**, waiting for review |
-| Dashboard (Streamlit) | P10 | `dashboard` | not started |
+| Dashboard (Streamlit) | P10 | `dashboard` | **done**, waiting for review |
 | Packaging (Docker, CI) | P11 | `deploy` | not started |
 | Tehran transfer and final report | P12 | `tehran` | not started |
 
@@ -132,10 +132,10 @@ Open items:
 - [ ] Error of a forecast made days ahead: not measured.
 - [ ] Login and rate limit before the API is opened to a network.
 
-## 8. Dashboard (P10)
+## 8. Dashboard (P10), done (`doc/layers/dashboard_layer.md`)
 
-- [ ] Sidebar (date, time, horizon), 22-district choropleth Low → Critical, ranking table,
-      district drill-down with trend, inputs and SHAP reasons; talks only to the API.
+- [x] Sidebar, 22-district map Low → Critical, ranking, district details with trend, inputs and reasons; talks only to the API.
+- [ ] **Owner review**, then merge (`api` first, then `dashboard`).
 
 ## 9. Packaging (P11)
 

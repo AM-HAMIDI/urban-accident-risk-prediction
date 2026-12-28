@@ -19,6 +19,7 @@
     accident-risk models benchmark -m NAME                Phase 7: rerun a paper's model on its own data
     accident-risk select rule | train | ablate | gates | outage | cost | report       Phase 8: choose, train and store the model
     accident-risk serve [--host H] [--port P]             Phase 9: REST API, documentation under /docs
+    accident-risk dashboard [--port P]                    Phase 10: web page on top of the API
     accident-risk api-check                               Phase 9: measurements behind the limits of the API
 
 (``python -m accident_risk ...`` works the same way.)
@@ -134,6 +135,8 @@ def main(argv: list[str] | None = None) -> int:
     sp = sub.add_parser("serve", help="Phase 9: start the REST API")
     sp.add_argument("--host", help="default: config.yaml: api.host")
     sp.add_argument("--port", type=int, help="default: config.yaml: api.port")
+    sp = sub.add_parser("dashboard", help="Phase 10: start the dashboard (the API must be running)")
+    sp.add_argument("--port", type=int, help="default: config.yaml: dashboard.port")
     sub.add_parser("api-check", help="Phase 9: effect of old crash data and of the forecast service on the scores")
 
     a = p.parse_args(argv)
@@ -198,6 +201,8 @@ def main(argv: list[str] | None = None) -> int:
         from .api.checks import crash_age, weather_source
         print(crash_age(cfg).round(4).to_string(index=False))
         print(weather_source(cfg).round(4).to_string(index=False))
+    elif a.cmd == "dashboard":
+        return _dashboard(cfg, a)
     elif a.cmd == "serve":
         import uvicorn
 
@@ -276,6 +281,18 @@ def _select(cfg, a) -> int:
         t = {"rule": sel.apply_rule, "gates": sel.tgcn_gates, "outage": sel.outage, "cost": sel.cost}[a.xcmd](cfg)
     print(t.drop(columns=[c for c in t if c.endswith("_run") or c.endswith("sha256")]).round(4).to_string(index=False))
     return 0
+
+
+def _dashboard(cfg, a) -> int:
+    import os
+    import subprocess
+    d = cfg["dashboard"]
+    os.environ.setdefault("ACCIDENT_RISK_API", d["api_url"])
+    return subprocess.call([
+        sys.executable, "-m", "streamlit", "run", str(Path(__file__).parent / "dashboard" / "app.py"),
+        "--server.address", d["host"], "--server.port", str(a.port or d["port"]), "--server.headless", "true",
+        "--browser.gatherUsageStats", "false", "--client.toolbarMode", "minimal", "--theme.base", "light",
+        "--theme.primaryColor", "#257de0"])
 
 
 def _models(cfg, a) -> int:
