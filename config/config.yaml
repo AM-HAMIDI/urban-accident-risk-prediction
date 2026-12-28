@@ -142,6 +142,12 @@ api:
   crash_age_warn_days: 7
   crash_age_max_days: 84              # tested up to here: reports/api/crash_age.csv
 
+# --------------------------------------------------------------------------- Phase 11: scheduled update
+schedule:
+  time: "05:00"                       # every day, clock of the city
+  sources: [crashes, weather]         # the only changing inputs of the live models
+  retry_minutes: 60                   # after a failed update; the current version is kept meanwhile
+
 # --------------------------------------------------------------------------- Phase 10: dashboard
 dashboard:
   host: 127.0.0.1

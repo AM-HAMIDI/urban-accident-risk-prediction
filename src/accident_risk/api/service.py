@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 from ..common import LOG, Config, utcnow
-from ..features import FeatureInputs, build_feature_frame, live_features, load_profiles
+from ..features import FeatureInputs, build_feature_frame, live_features, load_district_roads, load_profiles
 from ..harness.store import StoredModel, load_model
 from .weather import WeatherProvider, WeatherUnavailable
 
@@ -71,7 +71,7 @@ class RiskService:
         self.cfg, self.now, self.cache_days = cfg, now, cache_days
         self.api = cfg["api"]
         self.tz = cfg["city"]["timezone"]
-        clean, feat = cfg.paths.clean, cfg.paths.features
+        clean = cfg.paths.clean
         self.models: dict[tuple[str, int], StoredModel] = {}
         base = cfg["selection"]["baseline"]
         for target, h in cfg["selection"]["tasks"]:
@@ -82,7 +82,7 @@ class RiskService:
         self.shapes = pd.read_parquet(clean / "districts.parquet").sort_values("district").reset_index(drop=True)
         self.districts = self.shapes["district"].astype(int).tolist()
         self.static = {"adjacency": pd.read_parquet(clean / "district_adjacency.parquet"),
-                       "roads": pd.read_parquet(feat / "district_roads.parquet"), "profiles": load_profiles(cfg)}
+                       "roads": load_district_roads(cfg), "profiles": load_profiles(cfg)}
         self.weather = weather or WeatherProvider(cfg, self.shapes, now=now)
         self.crash_path = clean / "crashes.parquet"
         self.lock = threading.RLock()

@@ -15,6 +15,7 @@ A staging version that fails validation is discarded; the current version stays 
 """
 from __future__ import annotations
 
+import functools
 import shutil
 import zipfile
 from datetime import datetime, timedelta
@@ -34,6 +35,25 @@ class ValidationError(RuntimeError):
         self.failures = failures
         super().__init__(f"{source}: {len(failures)} validation checks failed: "
                          + "; ".join(f"{c.name} ({c.detail})" for c in failures))
+
+
+def _one_at_a_time(fn):
+    """Two processes that change ``dataset/`` together (the scheduled job and a command typed by hand) would share the
+    staging directories. The second one stops with an error. The lock ends with the process, also after a crash."""
+    @functools.wraps(fn)
+    def locked(cfg: Config, *args, **kw):
+        try:
+            import fcntl
+        except ImportError:                          # Windows: no lock
+            return fn(cfg, *args, **kw)
+        cfg.paths.root.mkdir(parents=True, exist_ok=True)
+        with open(cfg.paths.root / ".lock", "a") as fh:
+            try:
+                fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise RuntimeError("another accident-risk command is changing the dataset, try again later") from None
+            return fn(cfg, *args, **kw)
+    return locked
 
 
 # --------------------------------------------------------------------------- state
@@ -88,6 +108,7 @@ def build_source(cfg: Config, name: str, raw_dir: Path, clean_dir: Path, fetch: 
     return manifest, logs
 
 
+@_one_at_a_time
 def dataset_provider_pipeline(cfg: Config, sources: list[str] | None = None, fetch: bool = True,
                               force: bool = False, visualize: bool = True) -> dict:
     """Acquire (if needed), clean and validate every source in dependency order, then write the
@@ -192,6 +213,7 @@ def prune_archives(cfg: Config, now: datetime | None = None, dry_run: bool = Fal
     return removed
 
 
+@_one_at_a_time
 def restore_archive(cfg: Config, zip_path: Path) -> str:
     """Make an archived version current again (the current one is archived first)."""
     with zipfile.ZipFile(zip_path) as z:
@@ -240,8 +262,9 @@ def _swap_in(cfg: Config, source: str, staging_raw: Path, staging_clean: Path) -
     shutil.rmtree(staging_clean, ignore_errors=True)
 
 
+@_one_at_a_time
 def update(cfg: Config, sources: list[str] | None = None, force: bool = False, check_only: bool = False,
-           ignore_period: bool = False) -> dict:
+           ignore_period: bool = False, visualize: bool = True) -> dict:
     """Check upstream versions and rebuild the sources that changed.  Returns a per-source status."""
     paths = cfg.paths
     paths.ensure()
@@ -312,8 +335,9 @@ def update(cfg: Config, sources: list[str] | None = None, force: bool = False, c
         report["archive"] = f"removed {len(removed)} outdated archives"
     if all_logs:
         write_reports(all_logs, paths.reports)
-        from .visualize import make_report
-        make_report(cfg)
+        if visualize:
+            from .visualize import make_report
+            make_report(cfg)
     return report
 
 
