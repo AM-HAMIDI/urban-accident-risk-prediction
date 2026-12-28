@@ -18,6 +18,8 @@
     accident-risk models verify | fetch [-m NAME]         Phases 6-7: pinned upstream model sources
     accident-risk models benchmark -m NAME                Phase 7: rerun a paper's model on its own data
     accident-risk select rule | train | ablate | gates | outage | cost | report       Phase 8: choose, train and store the model
+    accident-risk serve [--host H] [--port P]             Phase 9: REST API, documentation under /docs
+    accident-risk api-check                               Phase 9: measurements behind the limits of the API
 
 (``python -m accident_risk ...`` works the same way.)
 """
@@ -25,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import threading
 from pathlib import Path
 
 from .common import LOG, load_config, setup_logging
@@ -128,6 +131,11 @@ def main(argv: list[str] | None = None) -> int:
     xsub.add_parser("cost", help="size and time per request of every model")
     xsub.add_parser("report", help="figures and LaTeX tables of the comparison and model documents")
 
+    sp = sub.add_parser("serve", help="Phase 9: start the REST API")
+    sp.add_argument("--host", help="default: config.yaml: api.host")
+    sp.add_argument("--port", type=int, help="default: config.yaml: api.port")
+    sub.add_parser("api-check", help="Phase 9: effect of old crash data and of the forecast service on the scores")
+
     a = p.parse_args(argv)
     setup_logging(a.log_level)
     cfg = load_config(a.config)
@@ -186,6 +194,18 @@ def main(argv: list[str] | None = None) -> int:
         return _models(cfg, a)
     elif a.cmd == "select":
         return _select(cfg, a)
+    elif a.cmd == "api-check":
+        from .api.checks import crash_age, weather_source
+        print(crash_age(cfg).round(4).to_string(index=False))
+        print(weather_source(cfg).round(4).to_string(index=False))
+    elif a.cmd == "serve":
+        import uvicorn
+
+        from .api.app import create_app
+        from .api.service import RiskService
+        service = RiskService(cfg)
+        threading.Thread(target=service.weather.status, daemon=True).start()       # so the first visitor need not wait
+        uvicorn.run(create_app(service), host=a.host or cfg["api"]["host"], port=a.port or cfg["api"]["port"])
     return 0
 
 

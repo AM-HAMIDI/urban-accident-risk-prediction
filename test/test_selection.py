@@ -124,8 +124,27 @@ def test_live_features_need_a_complete_grid(cfg):
         live_features(df.drop(index=5), 72)
     with pytest.raises(ValueError, match="every hour"):
         live_features(df[df["hour_utc"] != df["hour_utc"].iloc[300]], 72)
-    with pytest.raises(ValueError, match="week"):
-        live_features(df, 200)
+    with pytest.raises(ValueError, match="every hour"):
+        live_features(df.sort_values(["district", "hour_utc"]), 72)
+
+
+@pytest.mark.parametrize("days_old", [2, 5, 9, 30])
+def test_old_crash_data_use_the_newest_complete_week(cfg, days_old):
+    """Rows long after the last complete hour take the values of that hour, never anything after it."""
+    from accident_risk.features import live_features
+    df = pd.read_parquet(cfg.paths.features / "district_hour.parquet").tail(3 * 24 * 60).reset_index(drop=True)
+    hour = np.arange(len(df)) // 3
+    df["crash_7d_mean"] = hour.astype("float32")                          # the value tells the row it came from
+    df["crash_lag168"] = (hour - 168).astype("float32")                   # ... and the hour that was counted
+    end = df["hour_utc"].iloc[-1]
+    known = end - pd.Timedelta(days=days_old)
+    x = live_features(df, 72, known)
+    delay = max(72, 24 * days_old)
+    assert (x["crash_7d_mean_late"].tail(3) == hour[-1] - delay).all()
+    counted = hour[-1] - x["crash_lag168"].iloc[-1]                       # hours back
+    assert counted % 168 == 0 and counted - 1 >= delay and counted - 168 - 1 < delay
+    first = live_features(df, 72)                                         # rows before the gap do not change
+    pd.testing.assert_frame_equal(first[df["hour_utc"] <= known], x[df["hour_utc"] <= known])
 
 
 def test_changed_weights_and_missing_columns_are_refused(cfg, trained, tmp_path):
