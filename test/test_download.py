@@ -61,3 +61,11 @@ def test_crash_export_uses_the_current_address(monkeypatch, tmp_path):
     Socrata(load_config()).export_csv("85ca-t3if", tmp_path / "c.csv")
     assert seen == {"url": "https://data.cityofchicago.org/api/v3/views/85ca-t3if/export.csv",
                     "params": {"accessType": "DOWNLOAD"}}
+
+
+def test_rate_limit_waits_for_the_next_minute(server, monkeypatch):
+    waits = []
+    monkeypatch.setattr(common.time, "sleep", waits.append)
+    server.plan = [429, 503, 200]
+    assert Http(retries=3, timeout=5).get(server.url).status_code == 200
+    assert waits == [61, 10]

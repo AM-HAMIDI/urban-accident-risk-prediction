@@ -1,0 +1,49 @@
+# Tehran: skeleton for the transfer, NOT runnable yet. Chicago (config.yaml) stays the tested configuration.
+# "null" marks what is missing. Same sections as config.yaml; sections that are left out are taken over unchanged.
+# What has to be programmed besides this file: doc/final_report.pdf, section "Transfer to Tehran".
+
+city:
+  name: tehran
+  timezone: Asia/Tehran
+  projected_crs: EPSG:32639          # UTM 39N, metres
+  bbox: {min_lat: 35.50, max_lat: 35.90, min_lon: 51.05, max_lon: 51.65}   # loose; adjust to the real borders
+  excluded_districts: []
+  expected_districts: 22             # municipal districts
+  boundary_buffer_m: 100
+
+study_period:
+  crashes_start: null                # first day with complete citywide crash records
+  start: null
+  end: null
+
+sources:
+  boundaries:                        # borders of the 22 municipal districts: municipality or OpenStreetMap, to be checked
+    districts_id: null
+    update_period_days: 365
+  crashes:                           # not public: held by the traffic police. Needed per crash: time, place, severity, id
+    dataset_id: null
+    update_period_days: null
+  roads:                             # available: OpenStreetMap, same loader
+    network_type: drive
+    update_period_days: 30
+  traffic:                           # no open source known. Optional: the live models use a weekly speed profile only
+    dataset_id: null
+    update_period_days: null
+  taxi:                              # no open source known. Optional, as traffic
+    dataset_ids: null
+    update_period_days: null
+  weather:                           # available: Open-Meteo ERA5 archive, same loader
+    api: https://archive-api.open-meteo.com/v1/archive
+    hourly: [temperature_2m, relative_humidity_2m, precipitation, rain, snowfall, snow_depth,
+             wind_speed_10m, wind_gusts_10m, cloud_cover, weather_code]
+    archive_lag_days: 5
+    update_period_days: 1
+    max_interpolate_hours: 3
+
+features:
+  rush_hours: null                   # local [start, end) on working days
+  profile_until: null
+
+harness:
+  split: null                        # chronological: several years of training, one year each for choices and test
+  rolling_folds: null

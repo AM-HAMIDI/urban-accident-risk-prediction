@@ -1,4 +1,4 @@
-% shared preamble of model_comparison.tex and models_explained.tex
+% shared preamble of every document except the design and the phasing plan
 \documentclass[11pt,a4paper]{article}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
@@ -8,6 +8,9 @@
 \usepackage{xcolor}
 \usepackage{booktabs}
 \usepackage{tabularx}
+\usepackage{xltabular}
+\usepackage{textcomp}
+\usepackage{fancyvrb}
 \usepackage{array}
 \usepackage{enumitem}
 \usepackage{titlesec}
@@ -47,6 +50,8 @@
 \setlength{\textfloatsep}{12pt plus 3pt minus 3pt}\setlength{\intextsep}{10pt plus 3pt minus 3pt}
 \newcommand{\gen}[1]{\input{generated/#1}}
 \newcommand{\fig}[2]{\begin{figure}[!htb]\centering\includegraphics[width=\linewidth]{#1}\caption{#2}\label{fig:#1}\end{figure}}
+\newcommand{\doctitle}[3]{\begin{center}{\LARGE\bfseries Intelligent Urban Accident Risk Prediction}\\[0.4em]
+  {\large #1: #2}\\[0.5em]{\color{muted}\small #3 \quad$\cdot$\quad December 2026}\end{center}}
 \newcommand{\code}[1]{\texttt{\small #1}}
 \newtcolorbox{algo}[1]{colback=soft,colframe=accent,boxrule=0.6pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt,
   fonttitle=\bfseries\small,title={#1},fontupper=\small,before skip=6pt,after skip=6pt}

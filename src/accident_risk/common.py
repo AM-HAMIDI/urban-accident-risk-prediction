@@ -170,6 +170,8 @@ class Http:
                     raise
                 last = exc
                 wait = min(2 ** attempt * 5, 120)
+                if status == 429:                    # limits are counted per minute (Open-Meteo, Socrata)
+                    wait = max(wait, 61)
                 LOG.warning("GET %s failed (%s); retry %d/%d in %ss", url, exc, attempt + 1, self.retries, wait)
                 time.sleep(wait)
         raise RuntimeError(f"GET {url} failed after {self.retries} attempts") from last

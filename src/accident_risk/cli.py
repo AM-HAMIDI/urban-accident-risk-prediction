@@ -75,6 +75,7 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--force", action="store_true", help="rebuild even if upstream did not change")
     sp.add_argument("--check-only", action="store_true", help="only report whether updates are available")
     sp.add_argument("--ignore-period", action="store_true", help="check now even if the update period has not passed")
+    sp.add_argument("--no-report", action="store_true", help="do not draw the figures again")
     sp = sub.add_parser("status", help="local versions of every source")
     sp.add_argument("--remote", action="store_true", help="also query upstream versions")
     sub.add_parser("archives", help="list archived versions")
@@ -179,7 +180,8 @@ def main(argv: list[str] | None = None) -> int:
         from .visualize import make_report
         print(make_report(cfg))
     elif a.cmd == "update":
-        res = pl.update(cfg, a.source, force=a.force, check_only=a.check_only, ignore_period=a.ignore_period)
+        res = pl.update(cfg, a.source, force=a.force, check_only=a.check_only, ignore_period=a.ignore_period,
+                        visualize=not a.no_report)
         print(_table([{"source": k, "result": v} for k, v in res.items()]))
         return 1 if any(str(v).startswith("FAILED") for v in res.values()) else 0
     elif a.cmd == "status":

@@ -114,6 +114,15 @@ def test_failed_validation_keeps_current_version(cfg):
     assert not any(p.name.startswith(".staging") for p in cfg.paths.clean.iterdir())
 
 
+def test_an_old_failure_is_forgotten_when_the_data_are_current(cfg):
+    """Otherwise the health check of the updater container reports it until the source changes."""
+    UPSTREAM.update(fail_checks=True)
+    assert pl.update(cfg, force=True)["fake"].startswith("FAILED")
+    assert pl.load_state(cfg)["sources"]["fake"]["status"].startswith("update failed")
+    assert pl.update(cfg, ignore_period=True)["fake"].startswith("up to date")
+    assert pl.load_state(cfg)["sources"]["fake"]["status"] == "ok"
+
+
 def test_restore_brings_back_archived_version(cfg):
     UPSTREAM.update(version="2026-02-01T00:00:00+00:00", value=2)
     pl.update(cfg, ignore_period=True)

@@ -295,6 +295,9 @@ def update(cfg: Config, sources: list[str] | None = None, force: bool = False, c
             continue
         if not (newer or force or dep_changed):
             report[name] = f"up to date (upstream {remote})"
+            if st.get("version"):                     # an earlier failure is over: the current version is the newest one
+                st["status"] = "ok"
+                save_state(cfg, state)
             continue
         why = "forced" if force else ("dependency changed" if dep_changed and not newer else f"upstream {local} -> {remote}")
         LOG.info("%s: updating (%s)", name, why)

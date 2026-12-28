@@ -45,7 +45,7 @@
 {\LARGE\bfseries Intelligent Urban Accident Risk Prediction}\\[0.4em]
 {\large Project Phasing Plan: from raw open data to the 22-district dashboard}\\[0.5em]
 {\color{muted} Companion to the design document \texttt{accident\_risk\_design.pdf}}\\[0.3em]
-{\color{muted}\small November 2026}
+{\color{muted}\small November 2026, updated with the results in December 2026}
 \end{center}
 \vspace{-0.4em}
 
@@ -54,10 +54,12 @@
 
 The design document fixes \emph{what} we build: five open data groups $\to$ ingest and clean $\to$ align and build features $\to$ one district $\times$ hour dataset $\to$ a common test harness $\to$ model selection $\to$ REST API and dashboard. This plan fixes \emph{the order} in which we build it.
 
+\textbf{State: all phases are finished.} Section~\ref{sec:outcome} compares the plan with what was built.
+
 \begin{enumerate}
   \item \textbf{Data first.} No feature, model or API work starts before every source is downloaded completely, verified and stored as one clean, versioned copy. Every later phase reads only the clean layer, never the raw files.
   \item \textbf{Follow the architecture top to bottom.} Phases map one-to-one onto the layers of the architecture diagram, so each layer has a stable, tested input when it is built.
-  \item \textbf{One branch per phase.} Work happens on a phase branch (\texttt{dataset}, \texttt{features}, \texttt{harness}, \ldots) and is merged into \texttt{main} only after its review gate is passed.
+  \item \textbf{One branch per phase.} Work happens on a phase branch (\texttt{dataset}, \texttt{harness}, \texttt{models-deep}, \ldots) and is merged into \texttt{main} only after its review gate is passed.
   \item \textbf{Review gates.} Each phase ends with explicit exit criteria and a review by the project owner; the next phase starts only after approval.
   \item \textbf{Reproducible from one command.} Every phase adds CLI entry points and \texttt{pytest} tests; \texttt{requirements.txt} is kept complete so a fresh clone can rebuild everything.
 \end{enumerate}
@@ -76,15 +78,15 @@ The design document fixes \emph{what} we build: five open data groups $\to$ inge
 \node[cur, right=0.3cm of p0] (p1) {\textbf{P1}\\{\footnotesize acquire 5 sources}};
 \node[cur, right=0.3cm of p1] (p2) {\textbf{P2}\\{\footnotesize ingest, verify, clean}};
 \node[cur, right=0.3cm of p2] (p3) {\textbf{P3}\\{\footnotesize update + archive}};
-\node[ph, right=0.3cm of p3] (p4) {\textbf{P4}\\{\footnotesize align + features}};
-\node[ph, below=0.7cm of p4] (p5) {\textbf{P5}\\{\footnotesize test harness}};
-\node[ph, left=0.3cm of p5] (p6) {\textbf{P6}\\{\footnotesize baselines LR, XGB}};
-\node[ph, left=0.3cm of p6] (p7) {\textbf{P7}\\{\footnotesize LSTM, T-GCN, STGCN}};
-\node[ph, left=0.3cm of p7] (p8) {\textbf{P8}\\{\footnotesize evaluate, select}};
-\node[ph, left=0.3cm of p8] (p9) {\textbf{P9}\\{\footnotesize FastAPI}};
-\node[ph, below=0.7cm of p9] (p10) {\textbf{P10}\\{\footnotesize Streamlit}};
-\node[ph, right=0.3cm of p10] (p11) {\textbf{P11}\\{\footnotesize Docker, CI}};
-\node[ph, right=0.3cm of p11] (p12) {\textbf{P12}\\{\footnotesize Tehran transfer, report}};
+\node[cur, right=0.3cm of p3] (p4) {\textbf{P4}\\{\footnotesize align + features}};
+\node[cur, below=0.7cm of p4] (p5) {\textbf{P5}\\{\footnotesize test harness}};
+\node[cur, left=0.3cm of p5] (p6) {\textbf{P6}\\{\footnotesize baselines LR, XGB}};
+\node[cur, left=0.3cm of p6] (p7) {\textbf{P7}\\{\footnotesize LSTM, T-GCN, STGCN}};
+\node[cur, left=0.3cm of p7] (p8) {\textbf{P8}\\{\footnotesize evaluate, select}};
+\node[cur, left=0.3cm of p8] (p9) {\textbf{P9}\\{\footnotesize FastAPI}};
+\node[cur, below=0.7cm of p9] (p10) {\textbf{P10}\\{\footnotesize Streamlit}};
+\node[cur, right=0.3cm of p10] (p11) {\textbf{P11}\\{\footnotesize Docker, CI}};
+\node[cur, right=0.3cm of p11] (p12) {\textbf{P12}\\{\footnotesize Tehran transfer, report}};
 \draw[arr] (p0)--(p1); \draw[arr] (p1)--(p2); \draw[arr] (p2)--(p3); \draw[arr] (p3)--(p4);
 \draw[arr] (p4)--(p5); \draw[arr] (p5)--(p6); \draw[arr] (p6)--(p7); \draw[arr] (p7)--(p8); \draw[arr] (p8)--(p9);
 \draw[arr] (p9)--(p10); \draw[arr] (p10)--(p11); \draw[arr] (p11)--(p12);
@@ -101,15 +103,15 @@ P0 & -- & \texttt{main} & repo layout, virtual env, \texttt{requirements.txt}, \
 P1 & five sources & \texttt{dataset} & downloaders for every source, raw snapshots with manifest and checksums \\
 P2 & 1 Ingest and clean & \texttt{dataset} & verified clean Parquet per source, quality report, visual report, data tests \\
 P3 & (operations) & \texttt{dataset} & \texttt{-{}-update} CLI: version check, zip archive of old snapshot, retention, re-run of the pipeline \\
-P4 & 2 Align and build features & \texttt{features} & district join, road matching, district $\times$ hour grid with lags and neighbours \\
+P4 & 2 Align and build features & \texttt{harness} & district join, road matching, district $\times$ hour grid with lags and neighbours \\
 P5 & 3 Test harness & \texttt{harness} & chronological split, adapter interface, single evaluator, MLflow logging \\
-P6 & 3 Baseline & \texttt{models-base} & LR floor, XGBoost with SHAP \\
+P6 & 3 Baseline & \texttt{models-deep} & LR floor, XGBoost with SHAP \\
 P7 & 3 Advanced 1/2 & \texttt{models-deep} & LSTM, T-GCN (primary), STGCN (confirmation), GSNet reference run \\
 P8 & 4 Model selection & \texttt{selection} & ablation, error analysis, frozen risk-level thresholds, registered model \\
 P9 & REST API & \texttt{api} & \texttt{/predict}, \texttt{/risk-map}, \texttt{/ranking}, \texttt{/district/\{id\}/trend}, \texttt{/health} \\
 P10 & Dashboard & \texttt{dashboard} & 22-district choropleth, ranking, trends, SHAP reasons \\
 P11 & Packaging & \texttt{deploy} & Docker images, \texttt{docker-compose up}, CI running tests \\
-P12 & Transfer & \texttt{tehran} & Tehran configuration skeleton, final report and comparison \\
+P12 & Transfer & \texttt{deploy} & Tehran configuration skeleton, final report and comparison \\
 \bottomrule
 \end{xltabular}}
 
@@ -117,7 +119,7 @@ P12 & Transfer & \texttt{tehran} & Tehran configuration skeleton, final report a
 \section{Phase 0 -- Repository, environment and configuration}
 
 \begin{itemize}
-  \item Layout: \texttt{src/accident\_risk/} (Python package), \texttt{scripts/} (CLI entry points), \texttt{tests/}, \texttt{config/}, \texttt{dataset/} (git-ignored data), \texttt{reports/}, \texttt{doc/}.
+  \item Layout: \texttt{src/accident\_risk/} (Python package), \texttt{test/}, \texttt{config/}, \texttt{dataset/} (git-ignored data), \texttt{reports/}, \texttt{doc/}.
   \item \texttt{config/config.yaml} holds every city-specific value (dataset IDs, bounding box, time zone, study period, update period, archive retention). This is the single file to replace for Tehran.
   \item \texttt{requirements.txt} pinned to tested versions; \texttt{.venv} as the local environment.
 \end{itemize}
@@ -224,6 +226,28 @@ The portal updates crashes daily, so the dataset layer must refresh itself on re
 \end{itemize}
 
 %-------------------------------------------------------------- 10
+\section{Plan and outcome}
+\label{sec:outcome}
+{\small
+\begin{xltabular}{\textwidth}{P{1.4cm} P{6.4cm} L}
+\toprule
+\textbf{Phase} & \textbf{Result} & \textbf{Different from the plan} \\
+\midrule\endhead
+P0--P3 & five sources, 44 data checks, update and archive & only taxi pickups, no drop-offs; the city's traffic feed ended in April 2026 \\
+P4 & 1,673,298 rows, 51 features, 6 targets & built on the \texttt{harness} branch \\
+P5 & split, three folds, one evaluator, bootstrap intervals & -- \\
+P6--P7 & five models on four tasks & no 24 h horizon: a crash happens within a day in 99.95\,\% of cases; T-GCN's own benchmark ran 600 of 3,000 epochs \\
+P8 & XGBoost selected; best deep model $+0.0014$, needed $+0.02$ & a second set of models for late data; models also stored in the repository \\
+P9 & five endpoints & models loaded from \texttt{trained\_models/}, not from MLflow, so that a fresh clone runs \\
+P10 & map, ranking, trend, reasons & Plotly instead of Folium \\
+P11 & Docker images, daily update, CI & the update covers crashes and weather, the only changing inputs of the live models \\
+P12 & \texttt{final\_report.pdf}, \texttt{config/tehran.yaml} & no loader stubs: the report lists the missing data and code. No Tehran map, because crash records are not public \\
+\bottomrule
+\end{xltabular}}
+
+Every layer has its own document in \texttt{doc/layers/}.
+
+%-------------------------------------------------------------- 11
 \section{Risks and mitigations}
 \begin{table}[H]
 \small

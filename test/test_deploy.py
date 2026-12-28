@@ -100,3 +100,11 @@ def test_static_inputs_equal_the_feature_table():
     d = REAL.paths.trained_models / LIVE_STATIC
     pd.testing.assert_frame_equal(pd.read_parquet(d / "profiles.parquet"), load_profiles(REAL).reset_index(drop=True))
     pd.testing.assert_frame_equal(pd.read_parquet(d / "district_roads.parquet"), load_district_roads(REAL))
+
+
+def test_tehran_configuration_uses_the_names_of_the_chicago_one():
+    chicago, tehran = (yaml.safe_load((ROOT / "config" / f).read_text()) for f in ("config.yaml", "tehran.yaml"))
+    assert set(tehran) <= set(chicago) and set(tehran["city"]) == set(chicago["city"])
+    assert set(tehran["sources"]) == set(chicago["sources"])
+    for s, v in tehran["sources"].items():
+        assert set(v) <= set(chicago["sources"][s]), s
