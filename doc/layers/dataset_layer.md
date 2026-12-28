@@ -200,7 +200,7 @@ They run through `accident-risk validate` and through `pytest -m data`.
 | weather | unique (district, hour); complete 22 × hour grid; values in physical ranges; missing < 0.1 % |
 | all | SHA-256 of each clean file matches `dataset/clean/manifest.json` |
 
-**Current result: 45 / 45 checks pass.** The test suite also contains unit tests of the cleaning
+**Current result: 44 / 44 checks pass.** The test suite also contains unit tests of the cleaning
 rules on small synthetic inputs (DST handling, gap filling, coordinate rules, schema drift), and
 offline tests of the updater and archive manager.
 
@@ -281,6 +281,6 @@ accident-risk update [--source S] [--check-only] [--ignore-period] [--force]
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt && pip install -e .
 accident-risk build        # about 1-2 h on the first run (taxi and traffic downloads)
-accident-risk validate     # 45 checks
+accident-risk validate     # 44 checks
 pytest                     # unit, updater and data tests
 ```

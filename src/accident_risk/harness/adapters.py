@@ -37,8 +37,8 @@ def register(cls: type["ModelAdapter"]) -> type["ModelAdapter"]:
 
 def make_adapter(name: str, features: list[str] | None = None, **params) -> "ModelAdapter":
     if name not in REGISTRY:
-        from ..models import load_adapters
-        load_adapters()
+        from ..models import ADAPTERS, load_adapters
+        load_adapters((name,) if name in ADAPTERS else ADAPTERS)     # the API needs XGBoost, but not torch
     if name not in REGISTRY:
         raise KeyError(f"unknown model {name!r}; registered: {sorted(REGISTRY)}")
     return REGISTRY[name](features=features or [], **params)

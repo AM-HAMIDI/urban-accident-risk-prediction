@@ -17,9 +17,11 @@
     accident-risk harness search --model M --setting k=v,k=v ...          Phase 7: settings of a deep model
     accident-risk models verify | fetch [-m NAME]         Phases 6-7: pinned upstream model sources
     accident-risk models benchmark -m NAME                Phase 7: rerun a paper's model on its own data
-    accident-risk select rule | train | ablate | gates | outage | cost | report       Phase 8: choose, train and store the model
+    accident-risk select rule | train | static | ablate | gates | outage | cost | report       Phase 8: choose, train and store the model
     accident-risk serve [--host H] [--port P]             Phase 9: REST API, documentation under /docs
     accident-risk dashboard [--port P]                    Phase 10: web page on top of the API
+    accident-risk prepare                                 Phase 11: download what the API needs and does not have
+    accident-risk schedule [--once | --check]             Phase 11: daily update of crashes and weather
     accident-risk api-check                               Phase 9: measurements behind the limits of the API
 
 (``python -m accident_risk ...`` works the same way.)
@@ -31,7 +33,7 @@ import sys
 import threading
 from pathlib import Path
 
-from .common import LOG, load_config, setup_logging
+from .common import LOG, load_config, setup_logging, utcnow
 from .sources import ORDER, SOURCES
 
 
@@ -73,6 +75,7 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--force", action="store_true", help="rebuild even if upstream did not change")
     sp.add_argument("--check-only", action="store_true", help="only report whether updates are available")
     sp.add_argument("--ignore-period", action="store_true", help="check now even if the update period has not passed")
+    sp.add_argument("--no-report", action="store_true", help="do not draw the figures again")
     sp = sub.add_parser("status", help="local versions of every source")
     sp.add_argument("--remote", action="store_true", help="also query upstream versions")
     sub.add_parser("archives", help="list archived versions")
@@ -124,6 +127,7 @@ def main(argv: list[str] | None = None) -> int:
     sp = xsub.add_parser("train", help="train the selected model per task and store it in trained_models/")
     sp.add_argument("--no-mlflow", action="store_true")
     sp.add_argument("--live", action="store_true", help="the version for live use: only features known in time")
+    xsub.add_parser("static", help="store the fixed inputs of the live models (roads, usual traffic and taxi) with them")
     sp = xsub.add_parser("ablate", help="refit without one feature group at a time (continues when interrupted)")
     sp.add_argument("--target", "-t", choices=["any", "injury"])
     sp.add_argument("--horizon", "-H", type=int)
@@ -136,13 +140,22 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--host", help="default: config.yaml: api.host")
     sp.add_argument("--port", type=int, help="default: config.yaml: api.port")
     sp = sub.add_parser("dashboard", help="Phase 10: start the dashboard (the API must be running)")
+    sp.add_argument("--host", help="default: config.yaml: dashboard.host")
     sp.add_argument("--port", type=int, help="default: config.yaml: dashboard.port")
+    sub.add_parser("prepare", help="Phase 11: download what the API needs and does not have yet")
+    sp = sub.add_parser("schedule", help="Phase 11: update crashes and weather every day, see config.yaml: schedule")
+    g = sp.add_mutually_exclusive_group()
+    g.add_argument("--once", action="store_true", help="one update now, then stop (for cron)")
+    g.add_argument("--check", action="store_true", help="only tell whether the last good check is recent")
     sub.add_parser("api-check", help="Phase 9: effect of old crash data and of the forecast service on the scores")
 
     a = p.parse_args(argv)
     setup_logging(a.log_level)
     cfg = load_config(a.config)
-    cfg.paths.ensure()
+    if a.cmd == "dashboard":                          # needs neither the data nor their libraries
+        return _dashboard(cfg, a)
+    if a.cmd != "serve":                              # the API only reads
+        cfg.paths.ensure()
 
     from . import pipeline as pl
 
@@ -167,7 +180,8 @@ def main(argv: list[str] | None = None) -> int:
         from .visualize import make_report
         print(make_report(cfg))
     elif a.cmd == "update":
-        res = pl.update(cfg, a.source, force=a.force, check_only=a.check_only, ignore_period=a.ignore_period)
+        res = pl.update(cfg, a.source, force=a.force, check_only=a.check_only, ignore_period=a.ignore_period,
+                        visualize=not a.no_report)
         print(_table([{"source": k, "result": v} for k, v in res.items()]))
         return 1 if any(str(v).startswith("FAILED") for v in res.values()) else 0
     elif a.cmd == "status":
@@ -201,8 +215,16 @@ def main(argv: list[str] | None = None) -> int:
         from .api.checks import crash_age, weather_source
         print(crash_age(cfg).round(4).to_string(index=False))
         print(weather_source(cfg).round(4).to_string(index=False))
-    elif a.cmd == "dashboard":
-        return _dashboard(cfg, a)
+    elif a.cmd == "prepare":
+        from .schedule import prepare
+        print("built: " + ", ".join(prepare(cfg) or ["nothing, all data are here"]))
+    elif a.cmd == "schedule":
+        from . import schedule
+        if a.check:
+            return 0 if schedule.is_current(cfg, utcnow(), 2 * 24) else 1
+        if a.once:
+            return 0 if schedule.run_once(cfg) else 1
+        schedule.run_forever(cfg)
     elif a.cmd == "serve":
         import uvicorn
 
@@ -272,6 +294,10 @@ def _select(cfg, a) -> int:
         from .selection_report import make_report
         print("\n".join(str(f) for f in make_report(cfg)))
         return 0
+    if a.xcmd == "static":
+        from .features import store_live_static
+        print("\n".join(str(f) for f in store_live_static(cfg)))
+        return 0
     if a.xcmd == "ablate":
         only = [(t, h) for t, h in sel.tasks(cfg) if a.target in (None, t) and a.horizon in (None, h)]
         t = sel.ablate(cfg, only)
@@ -290,7 +316,7 @@ def _dashboard(cfg, a) -> int:
     os.environ.setdefault("ACCIDENT_RISK_API", d["api_url"])
     return subprocess.call([
         sys.executable, "-m", "streamlit", "run", str(Path(__file__).parent / "dashboard" / "app.py"),
-        "--server.address", d["host"], "--server.port", str(a.port or d["port"]), "--server.headless", "true",
+        "--server.address", a.host or d["host"], "--server.port", str(a.port or d["port"]), "--server.headless", "true",
         "--browser.gatherUsageStats", "false", "--client.toolbarMode", "minimal", "--theme.base", "light",
         "--theme.primaryColor", "#257de0"])
 

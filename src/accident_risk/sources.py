@@ -62,7 +62,8 @@ class Socrata:
         return self.http.download(url, dest, params={"$limit": 100000})
 
     def export_csv(self, dataset_id: str, dest: Path) -> Path:
-        url = f"https://{self.domain}/api/views/{dataset_id}/rows.csv"
+        # the older /api/views/<id>/rows.csv was switched off by the portal in December 2026 (410 Gone)
+        url = f"https://{self.domain}/api/v3/views/{dataset_id}/export.csv"
         return self.http.download(url, dest, params={"accessType": "DOWNLOAD"})
 
 

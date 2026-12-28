@@ -170,12 +170,24 @@ class Http:
                     raise
                 last = exc
                 wait = min(2 ** attempt * 5, 120)
+                if status == 429:                    # limits are counted per minute (Open-Meteo, Socrata)
+                    wait = max(wait, 61)
                 LOG.warning("GET %s failed (%s); retry %d/%d in %ss", url, exc, attempt + 1, self.retries, wait)
                 time.sleep(wait)
         raise RuntimeError(f"GET {url} failed after {self.retries} attempts") from last
 
     def download(self, url: str, dest: Path, params: dict | None = None) -> Path:
-        """Stream a (large) file to disk atomically."""
+        """Stream a (large) file to disk atomically. A connection that breaks on the way starts the file again."""
+        for attempt in range(self.retries):
+            try:
+                return self._stream(url, dest, params)
+            except (requests.exceptions.ChunkedEncodingError, requests.ConnectionError, requests.Timeout) as exc:
+                if attempt == self.retries - 1:
+                    raise
+                LOG.warning("%s: connection lost (%s); starting again", dest.name, type(exc).__name__)
+                time.sleep(5)
+
+    def _stream(self, url: str, dest: Path, params: dict | None) -> Path:
         dest.parent.mkdir(parents=True, exist_ok=True)
         tmp = dest.with_suffix(dest.suffix + ".tmp")
         with self.get(url, params=params, stream=True) as r, open(tmp, "wb") as fh:

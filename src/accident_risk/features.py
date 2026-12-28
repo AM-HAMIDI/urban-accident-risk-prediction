@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import warnings
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -96,6 +97,9 @@ def profile(x: np.ndarray, local: pd.DatetimeIndex, until_mask: np.ndarray) -> n
 
 
 # --------------------------------------------------------------------------- inputs
+
+
+LIVE_STATIC = "live_static"          # directory in trained_models/
 
 
 @dataclass
@@ -379,12 +383,32 @@ def live_features(df: pd.DataFrame, delay_hours: int, known_until: pd.Timestamp 
 
 def load_profiles(cfg: Config) -> pd.DataFrame:
     """Typical speed and taxi pickups per district, local hour and weekday, read from the feature table. They are the
-    same in every week, so two weeks of the table hold all of them."""
+    same in every week, so two weeks of the table hold all of them. Without a feature table the stored copy is read."""
     f = cfg.paths.features / "district_hour.parquet"
+    if not f.exists():
+        return pd.read_parquet(cfg.paths.trained_models / LIVE_STATIC / "profiles.parquet")
     a = pd.Timestamp(cfg["features"]["profile_until"], tz="UTC")
     t = pd.read_parquet(f, columns=[*META, "hour", "dow", *PROFILES.values()],
                         filters=[("hour_utc", ">=", a - pd.Timedelta(days=15)), ("hour_utc", "<", a)])
     return t.drop_duplicates(["district", "hour", "dow"])[["district", "hour", "dow", *PROFILES.values()]]
+
+
+def load_district_roads(cfg: Config) -> pd.DataFrame:
+    f = cfg.paths.features / "district_roads.parquet"
+    return pd.read_parquet(f if f.exists() else cfg.paths.trained_models / LIVE_STATIC / "district_roads.parquet")
+
+
+def store_live_static(cfg: Config) -> list[Path]:
+    """Copy the two inputs of the live models that never change next to the models. With them the API needs neither the
+    feature table nor the hours of traffic and taxi downloads behind it."""
+    out = cfg.paths.trained_models / LIVE_STATIC
+    if not (cfg.paths.features / "district_hour.parquet").exists():
+        raise FileNotFoundError("no feature table (run: accident-risk features)")
+    out.mkdir(parents=True, exist_ok=True)
+    tables = {"profiles.parquet": load_profiles(cfg), "district_roads.parquet": load_district_roads(cfg)}
+    for name, t in tables.items():
+        t.to_parquet(out / name, index=False)
+    return [out / name for name in tables]
 
 
 def live_feature_list(feats: list[str]) -> list[str]:
@@ -446,4 +470,5 @@ def load_features(cfg: Config, columns: list[str] | None = None) -> tuple[pd.Dat
 
 
 __all__ = ["FeatureInputs", "build_feature_frame", "build_features", "load_features", "load_inputs",
-           "target_columns", "live_features", "live_feature_list", "load_profiles", "lag", "past_sum", "future_any"]
+           "target_columns", "live_features", "live_feature_list", "load_profiles",
+           "load_district_roads", "store_live_static", "lag", "past_sum", "future_any"]

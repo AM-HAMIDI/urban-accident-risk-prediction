@@ -14,7 +14,7 @@ import importlib
 ADAPTERS = ("logistic_regression", "xgboost", "lstm", "tgcn", "stgcn")   # gsnet: benchmark only
 
 
-def load_adapters() -> None:
-    """Import every adapter module, which registers it. Imported lazily because torch is slow to load."""
-    for name in ADAPTERS:
+def load_adapters(names: tuple[str, ...] = ADAPTERS) -> None:
+    """Import adapter modules, which registers them. Imported lazily because torch is slow to load."""
+    for name in names:
         importlib.import_module(f"{__name__}.{name}.adapter")

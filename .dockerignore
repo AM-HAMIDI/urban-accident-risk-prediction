@@ -1,0 +1,11 @@
+# nothing enters an image unless it is named here
+*
+!config
+!deploy/requirements-*.txt
+!requirements.lock
+!src
+!trained_models
+**/__pycache__
+**/*.egg-info
+# no licence: must not be redistributed
+src/accident_risk/models/gsnet/upstream

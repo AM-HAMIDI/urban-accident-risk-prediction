@@ -1,0 +1,13 @@
+# API and scheduled update. Versions: requirements.lock
+numpy
+pandas
+pyarrow
+geopandas
+shapely
+pyproj
+requests
+PyYAML
+scikit-learn
+xgboost-cpu
+fastapi
+uvicorn

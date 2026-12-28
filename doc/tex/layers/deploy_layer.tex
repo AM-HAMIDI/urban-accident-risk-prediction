@@ -1,0 +1,117 @@
+\input{../style}
+\begin{document}
+\sloppy
+\doctitle{Packaging Layer}{Docker images, daily update and continuous integration}{Phase P11}
+
+\section{Start}
+
+\begin{Verbatim}[fontsize=\footnotesize,frame=leftline,framesep=6pt,rulecolor=\color{accent}]
+git clone https://github.com/AM-HAMIDI/urban-accident-risk-prediction.git
+cd urban-accident-risk-prediction
+docker compose up --build      # dashboard: http://127.0.0.1:8501, API: http://127.0.0.1:8000/docs
+\end{Verbatim}
+
+Nothing else is needed: the models are in the repository, and missing data are downloaded at the first start (8 minutes in our test, plus the time to build the images). Later starts take seconds. A dataset that is already in \texttt{dataset/} is used as it is.
+
+\section{Services}
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}l>{\hsize=0.64\hsize\raggedright\arraybackslash}X>{\hsize=1.91\hsize\raggedright\arraybackslash}X>{\hsize=0.45\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Service} & \textbf{Image} & \textbf{Task} & \textbf{Access to \texttt{dataset/}} \\
+\midrule\endhead
+\texttt{prepare} & \texttt{accident-risk-app} & runs first and stops; downloads district borders, crashes and weather when they are missing & read and write \\
+\texttt{api} & \texttt{accident-risk-app} & REST API & read only \\
+\texttt{updater} & \texttt{accident-risk-app} & renews crashes and weather every day & read and write \\
+\texttt{dashboard} & \texttt{accident-risk-\allowbreak dashboard} & web page; talks only to the API & none \\
+\bottomrule
+\end{xltabular}}
+
+\begin{itemize}
+\item The services start in order: \texttt{prepare} must succeed before \texttt{api} and \texttt{updater}, and \texttt{api} must answer before \texttt{dashboard}.
+\item Both images come from one \texttt{Dockerfile} and use the tested versions in \texttt{requirements.\allowbreak lock}. They contain no training library (PyTorch, MLflow, Optuna), which keeps them small. Tests check that none is needed.
+\item The containers run without root rights. Both ports are open on this computer only, because there is no login.
+\end{itemize}
+
+\section{Daily update}
+
+\begin{Verbatim}[fontsize=\footnotesize,frame=leftline,framesep=6pt,rulecolor=\color{accent}]
+accident-risk prepare             # download what the API needs and does not have yet
+accident-risk schedule            # update every day, until stopped (service "updater")
+accident-risk schedule --once     # one update now, for cron
+accident-risk schedule --check    # exit code 1 when the last good check is older than two days
+\end{Verbatim}
+
+\begin{itemize}
+\item \textbf{When:} every day at 05:00 Chicago time (\texttt{config.\allowbreak yaml:\ schedule}). After a pause of more than a day it runs at once.
+\item \textbf{What:} crashes and weather. The live models use no other source that changes.
+\item \textbf{How:} the update of the dataset layer: download into a staging directory, clean, check, archive the old version, swap. A bad download never replaces good data.
+\item \textbf{After a failure:} it keeps the current version and tries again after 60 minutes.
+\item \textbf{The API} notices a new file by itself; nothing is restarted.
+\item \textbf{Space:} each update keeps the old version as a zip file. At most 10 per source are kept, for at most 30 days.
+\end{itemize}
+
+\section{Settings}
+
+Copy \texttt{.env.example} to \texttt{.env}. Every line is optional.
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}>{\hsize=0.48\hsize\raggedright\arraybackslash}X>{\hsize=1.52\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Variable} & \textbf{Meaning} \\
+\midrule\endhead
+\texttt{APP\_UID}, \texttt{APP\_GID} & owner of the dataset directory, if \texttt{id\ -u} does not print 1000 \\
+\texttt{DATASET\_DIR} & another dataset directory \\
+\texttt{API\_PORT}, \texttt{DASHBOARD\_\allowbreak PORT} & other ports \\
+\texttt{SOCRATA\_\allowbreak APP\_\allowbreak TOKEN} & higher rate limit on the Chicago portal \\
+\texttt{CONTAINER\_\allowbreak PROXY} & proxy for downloads, for example \texttt{http:/\allowbreak /\allowbreak host.\allowbreak docker.\allowbreak internal:7890} for one on this computer \\
+\bottomrule
+\end{xltabular}}
+
+\section{Continuous integration}
+
+\texttt{.\allowbreak github/\allowbreak workflows/\allowbreak ci.\allowbreak yml} runs on every push and pull request:
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}>{\hsize=0.42\hsize\raggedright\arraybackslash}X>{\hsize=1.58\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Job} & \textbf{Content} \\
+\midrule\endhead
+tests (2 parts at the same time) & installs the versions of \texttt{requirements.\allowbreak lock} and runs \texttt{pytest}. Tests that need the real dataset skip themselves, because it is not in git \\
+docker & builds both images, starts them with a small invented dataset (\texttt{test/\allowbreak demo\_\allowbreak data.\allowbreak py}) and asks for health, ranking, map, prediction and page (\texttt{test/smoke.py}) \\
+\bottomrule
+\end{xltabular}}
+
+The full suite has 270 tests. On GitHub 49 of them are skipped: they check the real dataset, the feature table or code without a licence, so run \texttt{pytest} once on a computer with the data before a release.
+
+\section{Verified}
+
+\begin{itemize}
+\item \textbf{Clean machine:} a copy of the repository with an empty dataset was started with \texttt{docker\ compose\ up}. It downloaded the real data and answered for all 22 districts.
+\item \textbf{Daily update:} \texttt{schedule\ -\/\allowbreak -once} fetched a newer weather version, archived the old one and passed all checks. When Open-Meteo reports its limit per minute, the job waits for the next minute.
+\item \textbf{Demo data:} the smoke test passes on GitHub and locally.
+\end{itemize}
+
+\section{Limitations}
+
+\begin{itemize}
+\item No login, no encryption, no rate limit. All three are needed before the ports are opened to a network.
+\item The daily job downloads the complete crash table (about 700 MB), because old reports are corrected upstream.
+\item The first start and the updates depend on the Chicago portal and on Open-Meteo.
+\end{itemize}
+
+\section{Code}
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}>{\hsize=0.74\hsize\raggedright\arraybackslash}X>{\hsize=1.26\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{File} & \textbf{Content} \\
+\midrule\endhead
+\texttt{Dockerfile}, \texttt{docker-compose.\allowbreak yml}, \texttt{.env.example} & images, services, settings \\
+\texttt{src/\allowbreak accident\_\allowbreak risk/\allowbreak schedule.\allowbreak py} & first download and daily job \\
+\texttt{test/\allowbreak test\_\allowbreak schedule.\allowbreak py} & time of the next run (also when the clock changes), retry, restart, lock \\
+\texttt{test/\allowbreak test\_\allowbreak deploy.\allowbreak py} & libraries the images need, ports, fixed inputs of the live models \\
+\texttt{test/\allowbreak test\_\allowbreak download.\allowbreak py} & broken connections, address of the crash export \\
+\bottomrule
+\end{xltabular}}
+\end{document}

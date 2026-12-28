@@ -14,10 +14,10 @@ Phase numbers refer to `doc/project_phasing.pdf`.
 | Baselines (LR, XGBoost) | P6 | `models-deep` | **done** |
 | Advanced models (LSTM, T-GCN, STGCN, GSNet reference) | P7 | `models-deep` | **done**, open items below |
 | Model selection | P8 | `selection` | **done**, open items below |
-| REST API (FastAPI) | P9 | `api` | **done**, waiting for review |
-| Dashboard (Streamlit) | P10 | `dashboard` | **done**, waiting for review |
-| Packaging (Docker, CI) | P11 | `deploy` | not started |
-| Tehran transfer and final report | P12 | `tehran` | not started |
+| REST API (FastAPI) | P9 | `api` → merged into `models-deep` | **done**, open items below |
+| Dashboard (Streamlit) | P10 | `dashboard` → merged into `models-deep` | **done** |
+| Packaging (Docker, CI) | P11 | `deploy` | **done** |
+| Tehran transfer and final report | P12 | `deploy` | **done**, no Tehran map: no public crash data |
 
 ---
 
@@ -29,8 +29,7 @@ Open items:
       versions of `crashes` (upstream 2026-11-26) and `roads`. Run
       `accident-risk update --ignore-period` shortly before the final model training, so the
       archive / retention cycle has also been exercised once on real data.
-- [ ] **Pin requirements.** `requirements.txt` has minimum versions only. Freeze the tested
-      versions (`pip freeze > requirements.lock`) at the final verification.
+- [x] **Pin requirements.** The tested versions are in `requirements.lock`.
 - [ ] **Taxi drop-offs.** Only pickups are downloaded (`include_dropoff: false`). The design
       mentions both pickup and drop-off counts. Enabling drop-offs roughly doubles the taxi download
       (~1 h). Decide whether it is needed after the feature ablation (P8).
@@ -39,8 +38,7 @@ Open items:
 - [ ] **Traffic Tracker stopped upstream on 2026-04-30** and is missing 2023-10, 2024-04 and
       2024-05. The feature layer must handle the missing period (see section 2). Check before the
       presentation whether the city has resumed the feed.
-- [ ] **Scheduled updates.** `update` runs on demand only. A scheduled job (cron / container) is
-      part of P11.
+- [x] **Scheduled updates.** The `updater` container renews crashes and weather every day (P11).
 - [ ] **Owner review** of `reports/data_report.html` and `reports/data_quality/quality_report.md`
       (the review gate in the phasing plan).
 
@@ -52,13 +50,12 @@ checks, leakage tests.
 
 Open items:
 
-- [ ] **24 h horizon is degenerate.** `y_any_h24` is positive in 99.95 % of district-hours and
+- [x] **24 h horizon is degenerate** (not offered, see section 6)**.** `y_any_h24` is positive in 99.95 % of district-hours and
       `y_injury_h24` in 84 %. Decide in P8: drop it, use a count threshold, or predict at beat
       level.
 - [ ] **Weather as a perfect forecast.** Training uses the ERA5 value of the predicted hour; the
-      API must use a forecast source. Quantify the optimism with a forecast-noise ablation (P8).
-- [ ] **Traffic after 2026-04-30** is missing upstream. Live predictions need a replacement
-      source, or must run with `traffic_available = 0`.
+      API uses a forecast source. Still open: quantify the optimism with a forecast-noise ablation (P8).
+- [x] **Traffic after 2026-04-30** is missing upstream. The live models do not read current speeds.
 - [ ] Holidays: US federal holidays only; Chicago-specific events (marathon, parades) are not
       modelled.
 - [ ] Optional features not built yet: crash counts per road class near the hour (from
@@ -127,7 +124,7 @@ Open items:
 - [x] Pydantic schemas, models loaded at start-up, contract tests.
 - [x] Online features from the P4 module; identical to the training rows for past hours.
 - [x] Weather forecast, and a measured limit for old crash data (84 days).
-- [ ] **Owner review**, then merge.
+- [x] Owner review, merged into `models-deep` (2026-12-28).
 - [ ] Run `accident-risk update -s crashes`: the local crash data end on 2026-11-03.
 - [ ] Error of a forecast made days ahead: not measured.
 - [ ] Login and rate limit before the API is opened to a network.
@@ -135,32 +132,33 @@ Open items:
 ## 8. Dashboard (P10), done (`doc/layers/dashboard_layer.md`)
 
 - [x] Sidebar, 22-district map Low → Critical, ranking, district details with trend, inputs and reasons; talks only to the API.
-- [ ] **Owner review**, then merge (`api` first, then `dashboard`).
+- [x] Owner review, merged into `models-deep` (2026-12-28).
 
-## 9. Packaging (P11)
+## 9. Packaging (P11), done (`doc/layers/deploy_layer.pdf`)
 
-- [ ] Dockerfiles, `docker-compose up` for API + dashboard.
-- [ ] Scheduled `accident-risk update` job.
-- [ ] CI running the unit tests (data tests skip when no data is present).
+- [x] Dockerfiles, `docker compose up` for API + dashboard.
+- [x] Scheduled `accident-risk update` job.
+- [x] CI running the unit tests (data tests skip when no data is present).
 
-## 10. Tehran transfer and report (P12)
+## 10. Tehran transfer and report (P12), done (`doc/final_report.pdf`)
 
-- [ ] `config/tehran.yaml` skeleton and loader stubs for every source group, listing which Tehran
-      data exists and which does not.
-- [ ] Final report: model comparison, PR curves, risk-level confusion matrix, per-district error
+- [x] `config/tehran.yaml` skeleton, listing which Tehran data exists and which does not. No loader
+      stubs: section 8 of the report lists the code that is missing.
+- [x] Final report: model comparison, PR curves, risk-level confusion matrix, per-district error
       map, limitations.
 
 ---
 
 ## Final verification before the presentation
 
-- [ ] Fresh clone → `pip install -r requirements.txt && pip install -e .` → `pytest` passes.
-- [ ] `accident-risk update --ignore-period` → `accident-risk validate` shows all checks PASS.
-- [ ] Features rebuilt from the updated clean data; leakage tests pass.
-- [ ] Harness re-run for every registered model on the final data; comparison report regenerated.
-- [ ] Selected model registered; API `/health` OK; dashboard shows all 22 districts.
-- [ ] `docker-compose up` works on a clean machine.
-- [ ] Every document in `doc/` matches the final numbers (`dataset_layer.md`, `harness_layer.md`,
-      phasing and design PDFs).
+- [x] Fresh clone → install → `pytest` passes: GitHub CI on `c0d95a9` (49 data tests skipped there); all 270 pass locally
+      (2026-12-28).
+- [ ] `accident-risk update --ignore-period` on the local dataset, all six sources. `accident-risk validate` passes on the
+      current data (44 / 44); the daily update was tested in the containers for crashes and weather only.
+- [ ] Optional: features rebuilt from updated clean data and every model run again. All published results belong to the
+      data of 2026-11-26, so this would change every number.
+- [x] Selected model registered; API `/health` OK; dashboard shows all 22 districts.
+- [x] `docker compose up` works from an empty copy (2026-12-28, first start 8 minutes).
+- [x] The numbers of `doc/final_report.pdf` match the result files (2026-12-28).
 - [ ] Open items of every section above either done or listed as a known limitation in the
       report.

@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from accident_risk.api.app import create_app  # noqa: E402
 from accident_risk.api.service import REASONS, RiskService  # noqa: E402
 from accident_risk.api.weather import COLUMNS, WeatherProvider  # noqa: E402
-from accident_risk.common import load_config  # noqa: E402
+from accident_risk.common import load_config, read_json  # noqa: E402
 from accident_risk.features import WEATHER_VARS, live_features  # noqa: E402
 
 REAL = load_config()
@@ -230,6 +230,10 @@ def test_every_feature_belongs_to_one_reason(service):
 @pytest.mark.parametrize("day", ["2025-06-20", "2025-11-02", "2025-12-24"])
 def test_same_features_as_in_training(day):
     """No difference between training and serving: summer, end of daylight saving time, holiday."""
+    built = read_json(REAL.paths.features / "feature_meta.json")["clean_versions"]
+    now = read_json(REAL.paths.clean / "manifest.json")["sources"]
+    if any(built[s] != now[s]["version"] for s in ("crashes", "weather")):
+        pytest.skip("crashes or weather were updated after the feature table was built (run: accident-risk features)")
     s = RiskService(REAL)
     X = s.block(UTC(day)).X
     t = pd.read_parquet(REAL.paths.features / "district_hour.parquet", filters=[

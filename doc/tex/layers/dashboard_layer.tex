@@ -1,0 +1,43 @@
+\input{../style}
+\begin{document}
+\sloppy
+\doctitle{Dashboard Layer}{The web page on top of the API}{Phase P10}
+
+\section{Start}
+
+\begin{Verbatim}[fontsize=\footnotesize,frame=leftline,framesep=6pt,rulecolor=\color{accent}]
+accident-risk serve        # first terminal: the API
+accident-risk dashboard    # second terminal: http://127.0.0.1:8501
+\end{Verbatim}
+
+\begin{figure}[H]\centering\includegraphics[width=0.72\linewidth]{../../../reports/figures/dashboard_past.png}\caption{The page for a past day.}\end{figure}
+
+\section{Parts of the page}
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}l>{\hsize=1.00\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Part} & \textbf{Content} \\
+\midrule\endhead
+Sidebar & date, start hour, length (1 or 3 hours), any crash or crashes with injuries, state of the data and models \\
+Risk map & 22 districts, coloured Low (green) to Critical (red); a click opens a district \\
+Ranking & all districts from highest to lowest risk \\
+District & risk, level, weather, 48 hours before and 24 hours after, main reasons; for past hours also the observed crashes \\
+\bottomrule
+\end{xltabular}}
+
+\begin{itemize}
+\item The page gets everything from the API (\texttt{dashboard/\allowbreak client.\allowbreak py}) and does not load models or data itself. \texttt{ACCIDENT\_\allowbreak RISK\_\allowbreak API} sets another address. Proxy settings of the computer are ignored for this connection.
+\item The map needs no map service, so it also works without internet. The API still needs the weather forecast.
+\item All times are Chicago time.
+\item The design names Folium for the map. Plotly is used instead: one library for map and charts, clicks without an extra package.
+\end{itemize}
+
+\section{Limitations}
+
+Changing the district asks the API again (well under a second). There is no login.
+
+\section{Code}
+
+\texttt{src/\allowbreak accident\_\allowbreak risk/\allowbreak dashboard/\allowbreak }: \texttt{app.py} (page), \texttt{charts.py} (figures), \texttt{client.py} (API). Tests: \texttt{test/\allowbreak test\_\allowbreak dashboard.\allowbreak py} runs the page against the real API code on a small synthetic city.
+\end{document}

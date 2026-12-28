@@ -1,0 +1,212 @@
+\input{style}
+\graphicspath{{../../reports/selection/figures/}{../../reports/figures/}}
+\begin{document}
+\sloppy
+\doctitle{Final Report}{hourly accident risk for the 22 districts of a city}{Phases P0 to P12}
+
+\section{Result in brief}
+
+\begin{algo}{What was built}
+A complete system, from open data to a web page. For each of 22 districts and any hour up to three days ahead it gives the probability of a traffic crash in the next 1 or 3 hours,
+a level from Low to Critical, a ranking and the main reasons. One command, \code{docker compose up -{}-build}, starts it; the data are renewed every day.
+\end{algo}
+
+\begin{itemize}
+  \item \textbf{The levels separate risky from quiet hours.} In the test year 2025 a crash followed in 75\,\% of the hours rated Critical and in 19\,\% of those rated Low (any crash, next hour; average 38\,\%).
+  \item \textbf{XGBoost was selected.} Three deep networks were tested under the same conditions. The best one leads by $0.0014$ PR-AUC; the rule fixed before the tests asks for $0.02$.
+  \item \textbf{Time and place explain most of the risk.} Weather and roads add a little, current traffic adds nothing measurable.
+  \item \textbf{The city is Chicago, not Tehran.} Hourly crash records of Tehran are not public. The system is built and tested on Chicago's 22 police districts. Section~8 lists what Tehran needs. \textbf{There is no
+  risk map of Tehran}, because it could not be checked against real crashes.
+\end{itemize}
+
+%------------------------------------------------------------------
+\section{Task and deliverables}
+
+The assignment asks for a risk score per district and period, four risk levels, a baseline and two advanced models compared under equal conditions, a dashboard and a REST API.
+
+{\small
+\begin{tabularx}{\linewidth}{@{}P{4.3cm} L P{4.9cm}@{}}
+\toprule
+\textbf{Deliverable} & \textbf{Result} & \textbf{Details in \texttt{doc/}} \\
+\midrule
+Processed dataset & 1,673,298 rows (22 districts $\times$ 76,059 hours), 51 features & \texttt{layers/dataset\_layer.pdf}, \texttt{layers/harness\_layer.pdf} \\
+Risk model & XGBoost for 4 tasks, each in two versions & \texttt{layers/selection\_layer.pdf} \\
+Model comparison & 5 trained models, 3 simple references & \texttt{model\_comparison.pdf}, \texttt{models\_explained.pdf}, \texttt{layers/models\_layer.pdf} \\
+REST API & 5 endpoints & \texttt{layers/api\_layer.pdf} \\
+Dashboard with risk map & map, ranking, trend, reasons & \texttt{layers/dashboard\_layer.pdf} \\
+Packaging & Docker, daily update, automatic tests & \texttt{layers/deploy\_layer.pdf} \\
+Map for Tehran's 22 districts & \textbf{not delivered}: no crash data; configuration skeleton only & section~8 \\
+\bottomrule
+\end{tabularx}}
+
+%------------------------------------------------------------------
+\section{System}
+
+\begin{center}
+\begin{tikzpicture}[node distance=0.42cm]
+\node[box,text width=2.55cm] (src) {\textbf{5 open sources}\\{\footnotesize crashes, borders, roads, traffic, weather}};
+\node[key,right=of src,text width=2.35cm] (clean) {\textbf{Clean}\\{\footnotesize rules, 44 checks, versions}};
+\node[key,right=of clean,text width=2.35cm] (feat) {\textbf{Features}\\{\footnotesize district $\times$ hour table}};
+\node[key,right=of feat,text width=2.35cm] (har) {\textbf{Test harness}\\{\footnotesize same test for every model}};
+\node[good,right=of har,text width=2.35cm] (mod) {\textbf{Stored models}\\{\footnotesize XGBoost, live version}};
+\node[op,below=0.75cm of mod,text width=2.35cm] (api) {\textbf{REST API}\\{\footnotesize FastAPI}};
+\node[op,left=of api,text width=2.35cm] (dash) {\textbf{Dashboard}\\{\footnotesize Streamlit}};
+\node[box,below=0.75cm of clean,text width=2.35cm] (upd) {\textbf{Daily update}\\{\footnotesize crashes, weather}};
+\draw[arr] (src)--(clean); \draw[arr] (clean)--(feat); \draw[arr] (feat)--(har); \draw[arr] (har)--(mod);
+\draw[arr] (mod)--(api); \draw[arr] (api)--(dash); \draw[arr] (upd)--(clean);
+\draw[arr] (clean.south east) -- ++(0.2,-0.38) -| ([xshift=-0.6cm]api.north);
+\end{tikzpicture}
+\end{center}
+
+\begin{itemize}
+  \item \textbf{Data.} 1.01 million crashes since September 2017, 10,592 km of roads, hourly bus speeds, taxi pickups and ERA5 weather. Every cleaning rule records how many rows it changed. New data replace old data only after all checks pass.
+  \item \textbf{Features.} Calendar, past crashes in the district and its neighbours, roads, traffic, taxi demand, weather. A row uses only what is known at the start of its hour; tests check this.
+  \item \textbf{One code for training and use.} The API builds its inputs with the code that built the training table. For three test days the rows were identical.
+\end{itemize}
+
+%------------------------------------------------------------------
+\section{Model comparison}
+
+\textbf{Test.} Training on March 2018 to 2023, all choices on 2024, test on 2025. The past is never mixed with the future. Three more runs on earlier years check that a result is not chance.
+The main measure is PR-AUC: are the hours with a crash ranked above the others? A model without skill scores the crash rate.
+
+\begin{center}\small\gen{decision}\end{center}
+
+\newcommand{\res}[2]{\par\smallskip\noindent\begin{minipage}{\linewidth}\centering{\small\textbf{#1}}\\[3pt]\resizebox{\linewidth}{!}{\gen{#2}}\end{minipage}\par\medskip}
+\res{Any crash, next hour}{results_any_h1}
+\res{Crash with injuries, next hour}{results_injury_h1}
+
+{\footnotesize Lift: PR-AUC divided by the crash rate. Brier: mean squared error of the probability, lower is better. Critical: crash rate in the top level. The 3-hour tables are in \texttt{model\_comparison.pdf}.}
+
+\begin{itemize}
+  \item XGBoost, STGCN, T-GCN and LSTM are practically tied. They beat a plain table of past crash rates by $0.006$ to $0.016$.
+  \item XGBoost needs 44 s of training (4 cores) and can explain each prediction. The networks need 4 to 17 minutes (one core each).
+  \item The networks were not simply broken: T-GCN and STGCN were 2 to 4\,\% worse in RMSE than published on their papers' own data, and clearly better than repeating the last value.
+\end{itemize}
+
+\fig{pr_curves}{Precision and recall on the test year. The curves of the four strongest models lie on top of each other.}
+
+%------------------------------------------------------------------
+\section{How reliable is it?}
+
+\begin{center}\small\resizebox{0.9\linewidth}{!}{\gen{levels}}\end{center}
+
+The table is the confusion matrix of the risk levels. ``Critical'' means about twice the average risk, not certainty: for injuries in the next hour it is one hour in five.
+
+\textbf{In live use} crash reports arrive days late, taxi data in batches, and the traffic feed stopped in April 2026. The ordinary model then rates 26\,\% of the hours Critical instead of 10\,\%. A second set of models reads only what is known in time.
+It loses at most $0.0032$ PR-AUC and keeps the levels right. The API uses this set:
+
+\begin{center}\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Live model, test 2025} & \textbf{Crash rate} & \textbf{PR-AUC} & \textbf{Precision} & \textbf{Recall} & \textbf{F1} & \textbf{Brier} \\
+\midrule
+any, 1 h & 0.383 & 0.628 & 0.512 & 0.811 & 0.627 & 0.197 \\
+any, 3 h & 0.696 & 0.898 & 0.764 & 0.938 & 0.842 & 0.161 \\
+injury, 1 h & 0.087 & 0.163 & 0.163 & 0.422 & 0.235 & 0.076 \\
+injury, 3 h & 0.230 & 0.389 & 0.325 & 0.708 & 0.446 & 0.163 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%------------------------------------------------------------------
+\section{What drives the risk}
+
+Each group of features was removed and the model trained again. Loss in test PR-AUC:
+
+\begin{center}\small\gen{ablation}\\[2pt]{\footnotesize * larger than chance (95\,\% interval).}\end{center}
+
+\begin{itemize}
+  \item \textbf{Time} matters most: hour, weekday, month.
+  \item \textbf{Place}: the road network helps on all four tasks. The crash level of the last week is among the most used features, but other features can replace it.
+  \item \textbf{Weather} helps on three of four tasks. The crash rate is 43\,\% in wet hours and 38\,\% in dry ones.
+  \item \textbf{Current traffic speed} makes no measurable difference.
+\end{itemize}
+
+These are patterns in the data, not proven causes.
+
+%------------------------------------------------------------------
+\section{Where the errors are}
+
+Selected XGBoost model, any crash, next hour:
+
+{\small
+\begin{tabularx}{\linewidth}{@{}P{3.6cm} P{4.6cm} L@{}}
+\toprule
+\textbf{Question} & \textbf{Weakest} & \textbf{Why} \\
+\midrule
+Which districts are ranked worst? & 5, 15 and 7 (PR-AUC 0.34, 0.36, 0.43; average 0.63) & few crashes: rates of 24 to 27\,\% \\
+Which hours are missed? & 2:00 to 6:00; at 4:00 only 12\,\% of the crash hours get an alert & crash rate 14 to 18\,\%, mostly below the alert threshold \\
+Where are the probabilities least exact? & 10:00 to 13:00 and districts 9, 4 and 25 (Brier 0.23 and 0.21; average 0.20) & crash rates of 36 to 51\,\%: neither rare nor frequent \\
+Which days? & weekends (PR-AUC 0.57, weekdays 0.65) & probably no clear rush hours \\
+\bottomrule
+\end{tabularx}}
+
+\fig{map_scores}{Left: score per district. Right: difference between STGCN and XGBoost, at most 0.01 in any district.}
+
+%------------------------------------------------------------------
+\section{Transfer to Tehran}
+
+The method carries over: districts, hourly table, test harness, API and page do not depend on the city. The trained models do not: they learned Chicago's streets and habits and must be trained again.
+\texttt{config/tehran.yaml} is a skeleton with every known value; \texttt{null} marks what is missing. It cannot be run yet.
+
+{\small
+\begin{tabularx}{\linewidth}{@{}P{2.6cm} P{4.5cm} L@{}}
+\toprule
+\textbf{Data} & \textbf{State for Tehran} & \textbf{Work} \\
+\midrule
+Crashes & \textbf{not public} & ask the traffic police for time, place, severity and id of each crash, for several full years; then write a loader and cleaning rules \\
+Borders of the 22 municipal districts & source still to be checked & new loader; the present one also expects Chicago's police beats and community areas \\
+Roads & OpenStreetMap & existing loader \\
+Weather & Open-Meteo & existing loader \\
+Traffic, taxi & no open source known to us & train without them; in Chicago, leaving one of them out cost at most 0.0007 PR-AUC \\
+\bottomrule
+\end{tabularx}}
+
+\textbf{Changes in the code} that a configuration file cannot make:
+\begin{itemize}
+  \item \textbf{Calendar} (\texttt{features.py}): US holidays and a Saturday--Sunday weekend are fixed. Iranian holidays, partly by the lunar calendar, and the local weekend are needed.
+  \item \textbf{Hours}: the table uses full UTC hours. Tehran is 3.5 hours ahead of UTC, so its rows would run from half past to half past. The hour grid must follow local time.
+  \item \textbf{Sources that do not exist}: the step that loads the clean tables always reads traffic and taxi data and must accept their absence. The step that builds the features already does.
+  \item \textbf{Texts and units}: ``Chicago'' and miles per hour in the API and the page.
+\end{itemize}
+
+Afterwards the model comparison has to be repeated. That XGBoost is enough was shown for Chicago only.
+
+%------------------------------------------------------------------
+\section{Software}
+
+\begin{figure}[!htb]\centering\includegraphics[width=0.66\linewidth]{dashboard_past.png}\caption{The dashboard: period and target on the left, map and ranking, details of the chosen district below.}\end{figure}
+
+\begin{itemize}
+  \item \textbf{API:} \texttt{/predict}, \texttt{/risk-map}, \texttt{/ranking}, \texttt{/district/\{id\}/trend}, \texttt{/health}. Hours from March 2018 to three days ahead.
+  \item \textbf{Operation:} four containers (first download, API, daily update, dashboard). On an empty computer the first start took 8 minutes plus building the images.
+  \item \textbf{Tests:} 270 automatic tests. GitHub runs them on every push, except 49 that need the real data or code without a licence, and also builds and queries the containers.
+\end{itemize}
+
+%------------------------------------------------------------------
+\section{Limitations}
+
+\begin{itemize}
+  \item \textbf{One city, one test year.}
+  \item \textbf{Weather forecasts.} All scores use the observed weather. The error of a forecast made days ahead was not measured.
+  \item \textbf{Injury crashes} are hard to predict: with alerts tuned for the best F1, about five of six alerts for the next hour are wrong.
+  \item \textbf{No 24-hour horizon.} Within a day a crash happens in 99.95\,\% of the cases, so the question is empty. A count (``more crashes than usual'') would be the right target.
+  \item \textbf{Districts, not streets.} The system does not say which road is dangerous.
+  \item \textbf{Training ends in 2023.} The stored models are exactly the tested ones and were not trained again on newer years.
+  \item \textbf{Published values} of T-GCN and GSNet were taken from search excerpts and still have to be checked against the papers. T-GCN's own benchmark ran 600 of 3,000 epochs.
+  \item \textbf{No login} and no rate limit: the ports are open on the own computer only.
+\end{itemize}
+
+\section{How to run it}
+
+\begin{Verbatim}[fontsize=\footnotesize,frame=leftline,framesep=6pt,rulecolor=\color{accent}]
+docker compose up --build      # dashboard: http://127.0.0.1:8501, API: http://127.0.0.1:8000/docs
+
+pip install -r requirements.txt -e . -c requirements.lock     # without Docker, or to train again
+accident-risk build && accident-risk features                 # data (1 to 2 hours) and feature table
+accident-risk harness run -m xgboost -t any -H 1 --folds      # train and test one model
+accident-risk select train && accident-risk select train --live
+pytest
+\end{Verbatim}
+\end{document}
