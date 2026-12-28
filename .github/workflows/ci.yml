@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The data tests skip themselves: dataset/ is not in git.
+  tests:
+    name: tests (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: models
+            files: test/test_harness_runner.py test/test_models.py test/test_models_benchmarks.py
+          - part: everything else
+            files: >-
+              test --ignore=test/test_harness_runner.py --ignore=test/test_models.py
+              --ignore=test/test_models_benchmarks.py
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.lock
+      - run: >-
+          pip install -r requirements.txt -e . -c requirements.lock
+          --extra-index-url https://download.pytorch.org/whl/cpu
+      - run: pytest -ra ${{ matrix.files }}
+
+  # Builds both images, starts them with an invented dataset and asks for predictions.
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATASET_DIR: ./demo
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: docker compose build
+      - name: Demo dataset
+        run: |
+          mkdir demo
+          echo "APP_UID=$(id -u)" >> .env
+          echo "APP_GID=$(id -g)" >> .env
+          docker compose run --rm --no-deps -v ./test/demo_data.py:/app/demo_data.py:ro \
+            --entrypoint python prepare demo_data.py /app/dataset
+      - name: Start
+        run: docker compose up -d --no-build --wait --wait-timeout 300 api dashboard
+      - name: Ask for predictions
+        run: python test/smoke.py
+      - name: Dashboard reaches the API
+        run: >-
+          docker compose exec -T dashboard python -c
+          "from accident_risk.dashboard.client import Api; print(Api('http://api:8000').health()['status'])"
+      - name: Logs
+        if: failure()
+        run: docker compose ps -a && docker compose logs

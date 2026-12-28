@@ -1,0 +1,190 @@
+{
+  "run_id": "20261126T235519559045_prior_injury_h24",
+  "params": {
+    "model": "prior",
+    "target": "injury",
+    "horizon_h": 24,
+    "target_column": "y_injury_h24",
+    "split": {
+      "train": [
+        "2018-03-01",
+        "2023-12-31"
+      ],
+      "val": [
+        "2024-01-01",
+        "2024-12-31"
+      ],
+      "test": [
+        "2025-01-01",
+        "2025-12-31"
+      ]
+    },
+    "feature_version": 2,
+    "feature_groups": [
+      "calendar",
+      "history",
+      "neighbours",
+      "road",
+      "traffic",
+      "taxi",
+      "weather"
+    ],
+    "dropped_groups": [],
+    "n_features": 51,
+    "rows_train": 1125190,
+    "rows_val": 192742,
+    "rows_test": 192214
+  },
+  "metrics": {
+    "val_n": 192742.0,
+    "val_positives": 165761.0,
+    "val_base_rate": 0.8600149422544127,
+    "val_pr_auc": 0.8600149422544127,
+    "val_roc_auc": 0.5,
+    "val_log_loss": 0.409443089970855,
+    "val_brier": 0.12161838584375145,
+    "val_pr_auc_lift": 1.0,
+    "val_threshold": 0.8249557852451586,
+    "val_precision": 0.8600149422544127,
+    "val_recall": 1.0,
+    "val_f1": 0.9247398208662131,
+    "val_alert_rate": 1.0,
+    "test_n": 192214.0,
+    "test_positives": 163861.0,
+    "test_base_rate": 0.8524925343627415,
+    "test_pr_auc": 0.8524925343627415,
+    "test_roc_auc": 0.5,
+    "test_log_loss": 0.4211050126792492,
+    "test_brier": 0.1265072857704962,
+    "test_pr_auc_lift": 1.0,
+    "test_threshold": 0.8249557852451586,
+    "test_precision": 0.8524925343627415,
+    "test_recall": 1.0,
+    "test_f1": 0.9203735168152777,
+    "test_alert_rate": 1.0,
+    "cost_fit_seconds": 0.0005010139993828489,
+    "cost_predict_ms_per_1000_rows": 0.0007411002773383257,
+    "risk_cut_Medium": 0.8249557852451586,
+    "risk_cut_High": 0.8249557852451586,
+    "risk_cut_Critical": 0.8249557852451586,
+    "test_critical_share_of_crashes": 0.0,
+    "folds_pr_auc_mean": 0.8431937183044066,
+    "folds_pr_auc_std": 0.01257679313562268,
+    "folds_roc_auc_mean": 0.5
+  },
+  "name": "prior_injury_h24",
+  "threshold": 0.8249557852451586,
+  "risk_cuts": {
+    "Medium": 0.8249557852451586,
+    "High": 0.8249557852451586,
+    "Critical": 0.8249557852451586
+  },
+  "val": {
+    "n": 192742,
+    "positives": 165761,
+    "base_rate": 0.8600149422544127,
+    "pr_auc": 0.8600149422544127,
+    "roc_auc": 0.5,
+    "log_loss": 0.409443089970855,
+    "brier": 0.12161838584375145,
+    "pr_auc_lift": 1.0,
+    "threshold": 0.8249557852451586,
+    "precision": 0.8600149422544127,
+    "recall": 1.0,
+    "f1": 0.9247398208662131,
+    "alert_rate": 1.0
+  },
+  "test": {
+    "n": 192214,
+    "positives": 163861,
+    "base_rate": 0.8524925343627415,
+    "pr_auc": 0.8524925343627415,
+    "roc_auc": 0.5,
+    "log_loss": 0.4211050126792492,
+    "brier": 0.1265072857704962,
+    "pr_auc_lift": 1.0,
+    "threshold": 0.8249557852451586,
+    "precision": 0.8524925343627415,
+    "recall": 1.0,
+    "f1": 0.9203735168152777,
+    "alert_rate": 1.0
+  },
+  "cost": {
+    "fit_seconds": 0.0005010139993828489,
+    "predict_ms_per_1000_rows": 0.0007411002773383257
+  },
+  "folds": [
+    {
+      "fold": "fold1",
+      "val_period": "2022-01-01..2022-12-31",
+      "rows_train": 739750,
+      "n": 192214,
+      "base_rate": 0.829778267972156,
+      "pr_auc": 0.829778267972156,
+      "roc_auc": 0.5,
+      "brier": 0.14134623919829092
+    },
+    {
+      "fold": "fold2",
+      "val_period": "2023-01-01..2023-12-31",
+      "rows_train": 932470,
+      "n": 192214,
+      "base_rate": 0.8397879446866513,
+      "pr_auc": 0.8397879446866513,
+      "roc_auc": 0.5,
+      "brier": 0.13486647944613378
+    },
+    {
+      "fold": "fold3",
+      "val_period": "2024-01-01..2024-12-31",
+      "rows_train": 1125190,
+      "n": 192742,
+      "base_rate": 0.8600149422544127,
+      "pr_auc": 0.8600149422544127,
+      "roc_auc": 0.5,
+      "brier": 0.12161838584375145
+    }
+  ],
+  "levels_test": [
+    {
+      "level": "Low",
+      "rows": 192214,
+      "share_rows": 1.0,
+      "no_crash": 28353,
+      "crash": 163861,
+      "crash_rate": 0.8524925343627415,
+      "lift": 1.0,
+      "share_of_crashes": 1.0
+    },
+    {
+      "level": "Medium",
+      "rows": 0,
+      "share_rows": 0.0,
+      "no_crash": 0,
+      "crash": 0,
+      "crash_rate": NaN,
+      "lift": NaN,
+      "share_of_crashes": 0.0
+    },
+    {
+      "level": "High",
+      "rows": 0,
+      "share_rows": 0.0,
+      "no_crash": 0,
+      "crash": 0,
+      "crash_rate": NaN,
+      "lift": NaN,
+      "share_of_crashes": 0.0
+    },
+    {
+      "level": "Critical",
+      "rows": 0,
+      "share_rows": 0.0,
+      "no_crash": 0,
+      "crash": 0,
+      "crash_rate": NaN,
+      "lift": NaN,
+      "share_of_crashes": 0.0
+    }
+  ]
+}

@@ -1,0 +1,537 @@
+\input{style}
+\begin{document}
+\sloppy
+\begin{center}
+{\LARGE\bfseries Intelligent Urban Accident Risk Prediction}\\[0.4em]
+{\large The Models Explained: what each one reads, how it computes, how it learns}\\[0.5em]
+{\color{muted} Companion to \texttt{model\_comparison.pdf}, which holds the results}\\[0.3em]
+{\color{muted}\small December 2026}
+\end{center}
+
+\section{What all models have in common}
+
+\textbf{The question.} At the start of an hour, for each of Chicago's 22 police districts: \emph{how likely is at least one
+crash here within the next $h$ hours?} We ask it for any crash and for injury crashes, each for $h=1$ and $h=3$. Every
+model answers with a probability $p$ between 0 and 1, the \textbf{risk score}.
+
+\textbf{The input.} One row per district and hour with 51 numbers (features) in seven groups. All of them are known at the
+start of the hour. Two simplifications matter in live use: the weather is the observed value of that hour, which stands in for a forecast, and
+crash reports are assumed to arrive at once. For live use there is a second set of XGBoost models without the values that arrive late (end of section 4).
+\smallskip
+
+{\small
+\begin{tabularx}{\linewidth}{@{}P{2.6cm} r L@{}}
+\toprule
+\textbf{Group} & \textbf{Count} & \textbf{Examples} \\
+\midrule
+Calendar & 10 & hour, weekday, month, weekend, holiday, rush hour \\
+Crash history & 7 & crashes in the last hour, the last 24 hours, the 7-day mean \\
+Neighbour crashes & 2 & crashes in bordering districts, last 24 hours and 7-day mean \\
+Roads & 11 & area, kilometres per road class, intersection density \\
+Traffic & 5 & speed in the last hour, typical speed, difference between the two \\
+Taxi & 3 & pickups in the last hour, last 24 hours, typical pickups \\
+Weather & 13 & temperature, rain, snow, wind, cloud cover \\
+\bottomrule
+\end{tabularx}}
+
+\smallskip
+\textbf{Three ways to look at the same table.} The main difference between the models is how much of the table they see at
+once (Figure~\ref{fig:views}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=0.9, every node/.style={transform shape}]
+% row
+\begin{scope}
+  \foreach \i in {0,...,7} \draw[fill=soft,draw=accent] (\i*0.42,0) rectangle ++(0.42,0.42);
+  \node[lab] at (1.68,-0.35) {51 features};
+  \node[align=center] at (1.68,-1.15) {\textbf{One row}\\ one district, one hour};
+  \node[lab] at (1.68,-2.0) {Logistic regression, XGBoost};
+\end{scope}
+% window
+\begin{scope}[xshift=5.6cm]
+  \foreach \j in {0,...,4} \foreach \i in {0,...,7} \draw[fill=soft,draw=accent] (\i*0.42,\j*0.42) rectangle ++(0.42,0.42);
+  \draw[arr] (-0.3,2.05) -- (-0.3,0.05) node[midway,left,lab] {24\\hours};
+  \node[lab] at (1.68,-0.35) {51 features};
+  \node[align=center] at (1.68,-1.15) {\textbf{A window}\\ one district, many hours};
+  \node[lab] at (1.68,-2.0) {LSTM};
+\end{scope}
+% tensor
+\begin{scope}[xshift=11.8cm]
+  \foreach \k in {3,2,1,0} {
+    \begin{scope}[xshift=\k*0.32cm,yshift=\k*0.32cm]
+      \foreach \j in {0,...,3} \foreach \i in {0,...,6} \draw[fill=soft,draw=accent] (\i*0.42,\j*0.42) rectangle ++(0.42,0.42);
+    \end{scope}}
+  \draw[arr] (3.15,0.1) -- (4.0,0.95) node[midway,below right,lab] {22 districts};
+  \node[lab] at (1.5,-0.35) {51 features};
+  \node[align=center] at (1.9,-1.15) {\textbf{A tensor and a map}\\ all districts, many hours};
+  \node[lab] at (1.9,-2.0) {T-GCN (6 hours), STGCN (12 hours)};
+\end{scope}
+\end{tikzpicture}
+\caption{What one prediction is computed from.}\label{fig:views}
+\end{figure}
+
+\textbf{The rules of training} are the same for every learned model:
+
+\begin{itemize}
+  \item \textbf{Learn} on March 2018 to December 2023, \textbf{decide when to stop} on 2024, \textbf{measure} on 2025. The test year is
+  never used for a choice.
+  \item \textbf{Loss.} The models are punished with the log loss: with the true outcome $y\in\{0,1\}$ and the prediction $p$,
+  \[ \ell(y,p) = -\,y\log p-(1-y)\log(1-p). \]
+  A confident wrong answer costs a lot; $p=0.01$ for an hour with a crash costs $4.6$, $p=0.5$ costs $0.7$.
+  \item \textbf{Rare events.} Logistic regression and XGBoost count every hour with a crash $w$ times, where $w$ is the number of
+  hours without a crash per hour with one (any crash, 1 h: $w=1.60$; injury, 1 h: $w=11.8$). This balances the classes but inflates the
+  output. We undo it afterwards, so $p$ is a real probability again: $p = q\,/\,\bigl(q+w(1-q)\bigr)$, with $q$ the
+  model's raw output. The three networks are trained without weights.
+\end{itemize}
+
+{\small
+\begin{tabularx}{\linewidth}{@{}l P{3.1cm} P{2.9cm} P{2.3cm} L@{}}
+\toprule
+\textbf{Model} & \textbf{Sees time through} & \textbf{Sees neighbours through} & \textbf{Learned numbers} & \textbf{Idea in one line} \\
+\midrule
+Reference rates & the clock only & -- & 1 to 3,696 & count how often it happened before \\
+Logistic regression & lag features & 2 features & 114 & add up weighted evidence \\
+XGBoost & lag features & 2 features & 395 trees & many small trees, each corrects the last \\
+LSTM & last 24 hours & 2 features & 30,017 & read the hours in order, keep a memory \\
+T-GCN & last 6 hours & 2 features and the map & 22,337 & the same memory, mixed along borders \\
+STGCN & last 12 hours & 2 features and the map & 172,289 & slide filters over time and map \\
+\bottomrule
+\end{tabularx}}
+
+%------------------------------------------------------------------
+\section{Reference models: counting}
+
+These models learn nothing beyond an average. They show how much of the result is simply ``crashes happen at rush hour in busy
+districts''. A model that cannot beat them is useless.
+
+\begin{itemize}
+  \item \textbf{Prior:} the same probability always, the share of training hours with a crash.
+  \item \textbf{District rate:} that share per district.
+  \item \textbf{Historical rate:} the share per district, weekday and hour, $22\times7\times24=3{,}696$ cells.
+\end{itemize}
+
+A cell of the historical rate has only about 300 training hours, so it is noisy. It is pulled towards the average of its district as if
+$m=20$ extra hours with that average had been observed:
+\[ p_{d,\text{day},\text{hour}} = \frac{\text{hours with a crash} + m\,\bar p_d}{\text{hours} + m}. \]
+
+\fig{historical}{What the historical rate has learned (any crash, 1 h, without the small correction). District 8 is busy, district 5 is quiet.
+Both have the same daily rhythm. This picture alone already gives a test PR-AUC of 0.616.}
+
+%------------------------------------------------------------------
+\section{Logistic regression: weighted evidence}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.75cm]
+\node[box] (a) {crash 7-day mean};
+\node[box, below=of a] (b) {rush hour?};
+\node[box, below=of b] (c) {district 22?};
+\node[lab, below=0.1cm of c] (d) {\dots\ 113 inputs};
+\node[op, circle, minimum size=1cm, right=4.2cm of b] (s) {$\sum$};
+\node[key, right=1.5cm of s] (sig) {sigmoid $\dfrac{1}{1+e^{-z}}$};
+\node[good, right=1.4cm of sig] (p) {probability};
+\draw[arr] (a.east) -- node[lab,above,sloped,pos=0.4] {$\times\;{+0.16}$} (s);
+\draw[arr] (b.east) -- node[lab,above,pos=0.35] {$\times\;{+0.24}$} (s);
+\draw[arr] (c.east) -- node[lab,below,sloped,pos=0.4] {$\times\;{+0.34}$} (s);
+\draw[arr] (s) -- node[lab,above] {$z$} (sig);
+\draw[arr] (sig) -- (p);
+\node[lab, below=0.35cm of s] (bias) {+ bias};
+\draw[arr] (bias) -- (s);
+\end{tikzpicture}
+\caption{Logistic regression. The three weights are those of the trained model (any crash, 1 h).}
+\end{figure}
+
+Every input gets one weight. The model multiplies, adds everything up to $z=b+\sum_j w_j x_j$, and the sigmoid turns the sum into a
+probability. A positive weight raises the risk, a negative one lowers it.
+
+\begin{algo}{How it learns}
+\begin{enumerate}
+  \item Scale each number to mean 0 and spread 1. Turn district, hour, weekday and month into yes/no columns (65 of them), because
+  ``hour 23'' is not ``more'' than ``hour 2''. With the 48 other features this makes 113 inputs.
+  \item Start with all weights at 0.
+  \item Compute the loss of all training rows plus a penalty for large weights, and the direction in which it falls fastest.
+  \item Move the weights in that direction (method: L-BFGS). Repeat until nothing improves; here after 62 to 65 rounds.
+\end{enumerate}
+The loss has a single lowest point, so the result does not depend on chance.
+\end{algo}
+
+\fig{logistic}{Left: the sigmoid. Right: the largest weights. Single weights must be read with care: \code{hour\_18} is negative although 18:00 is
+a busy hour, because \code{is\_rush\_hour} and \code{hour\_sin} already raise the risk of that hour and the yes/no column corrects them.}
+
+\facts{one row}{penalty $C=0.1$, class weights}{speed, stability, a readable formula}{anything of the form ``it depends'': rain matters more at rush
+hour, for example. Each input acts on its own, so the model stays level with the historical rate}
+
+%------------------------------------------------------------------
+\section{XGBoost: many small trees (the selected model)}
+
+\subsection{One tree}
+
+A decision tree asks yes/no questions and ends in a leaf, which holds a number. Figure~\ref{fig:tree} is the first tree of our stored
+model. One path reads: \emph{after 7:00, at least 0.58 crashes per hour in the last week, before 20:00: raise the risk by 0.045}. A path combines conditions, which is exactly what logistic
+regression cannot do.
+
+\fig{tree}{The first of 395 trees (any crash, 1 h), cut after three questions; the real tree is up to seven questions deep. A leaf shows its average
+output in log-odds and, below, the share of the class-weighted training rows that end there. \code{dow} is the weekday, 0 = Monday.}
+
+\subsection{Many trees: boosting}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.55cm]
+\node[box] (x) {row $x$};
+\node[key, right=0.9cm of x] (t1) {tree 1};
+\node[key, right=2.1cm of t1] (t2) {tree 2};
+\node[key, right=2.1cm of t2] (t3) {tree 3};
+\node[right=0.5cm of t3] (dots) {$\cdots$};
+\node[key, right=0.5cm of dots] (tn) {tree 395};
+\node[op, minimum width=12.2cm] (sum) at ($(t1)!0.5!(tn)+(0,-1.3)$) {sum of all outputs $z$};
+\node[box, below=0.5cm of sum] (sg) {sigmoid, then undo the class weight};
+\node[good, right=0.9cm of sg] (p) {probability $p$};
+\foreach \t in {t1,t2,t3,tn} \draw[arr] (\t) -- (\t |- sum.north);
+\draw[arr] (sum) -- (sg); \draw[arr] (sg) -- (p);
+\draw[arr] (t1) -- node[lab,above] {what is still} node[lab,below] {wrong?} (t2);
+\draw[arr] (t2) -- node[lab,above] {what is still} node[lab,below] {wrong?} (t3);
+\draw[arr] (x) -- (t1);
+\end{tikzpicture}
+\caption{Boosting. In training, every tree is built to correct the sum of the trees before it. For a prediction, the row goes through
+all trees and the outputs are added.}
+\end{figure}
+
+\begin{algo}{How it learns}
+\begin{enumerate}
+  \item Start with one constant value for all rows.
+  \item For every training row compute the error $g_i=q_i-y_i$ and its weight $h_i=q_i(1-q_i)$, where $q_i$ is the current prediction
+  (both times $w$ for rows with a crash).
+  \item Build a tree from the top. For each feature, try up to 256 possible cut points. With $G$ and $H$ the sums of $g$ and $h$
+  left ($L$) and right ($R$) of the cut, take the cut with the largest gain
+  \[ \text{gain}=\tfrac12\left[\frac{G_L^2}{H_L+\lambda}+\frac{G_R^2}{H_R+\lambda}-\frac{(G_L+G_R)^2}{H_L+H_R+\lambda}\right]. \]
+  \item Stop at seven levels, or when no cut helps. A leaf gets the value $-\eta\,G/(H+\lambda)$. The learning rate $\eta=0.05$ keeps
+  every tree weak, so that no single tree dominates.
+  \item Add the tree to the sum and go back to step 2.
+  \item After each tree, measure the PR-AUC on 2024. Stop when 50 trees in a row bring nothing, and keep the best number of trees.
+\end{enumerate}
+Each tree sees a random 94\,\% of the rows and 36\,\% of the features, which makes the trees different from each other.
+\end{algo}
+
+\fig{boosting}{The stored model at work. Left: three predictions start at the same value and move apart as trees are added. Right: the first
+100 trees do most of the work.}
+
+\subsection{Why did it say that? SHAP values}
+
+For every single prediction, XGBoost can split $z$ exactly into one contribution per feature (TreeSHAP). A contribution is the average change
+in the output when the feature becomes known, over all orders in which the features could be revealed. The dashboard will show these as reasons.
+
+\fig{shap_example}{District 8 on a Friday at 16:00. The contributions add up to $z=2.76$. The sigmoid gives $0.94$; undoing the class weight gives
+$p=0.91$, level Critical. A crash did happen in that hour. (\code{hour}, \code{hour\_cos} and \code{hour\_sin} describe the same thing and share
+the credit.)}
+
+\facts{one row. A missing value takes the default direction that each question learned in training}{depth 7, learning rate 0.05, $\lambda=14$; 395, 441, 131 and 210
+trees (any 1 h, any 3 h, injury 1 h, injury 3 h)}{tables with mixed features, combinations of conditions, speed, reasons per
+prediction}{it has no idea of order or map: it knows the past and the neighbours only through the features we compute. A value that was never missing in training
+must not be missing later: the default direction is then arbitrary}
+
+\textbf{The live models} (\texttt{xgboost\_\dots\_live}) work in exactly the same way, but with 40 features. They do not ask for crash counts of the last 24 hours, recent taxi pickups or
+current speeds, and take the 7-day crash means from three days earlier.
+
+%------------------------------------------------------------------
+\section{LSTM: reading the hours in order}
+
+The LSTM reads the last 24 hours of one district like a sentence, hour by hour. It carries two vectors of 64 numbers along: the
+\textbf{memory} $c$ and the \textbf{output state} $h$. The same weights are used for every hour and every district.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.9cm]
+\foreach \i/\n in {1/{$t-23$},2/{$t-22$},3/{$t-1$},4/{$t$}} {
+  \pgfmathsetmacro{\x}{(\i-1)*3.0 + (\i>2 ? 0.7 : 0)}
+  \node[key, minimum width=1.5cm, minimum height=0.9cm] (c\i) at (\x,0) {LSTM};
+  \node[box, below=0.6cm of c\i] (x\i) {51 features};
+  \node[lab, below=0.02cm of x\i] {\n};
+  \draw[arr] (x\i) -- (c\i);
+}
+\draw[arr] (c1) -- node[lab,above] {$c,h$} (c2);
+\draw[arr] (c3) -- node[lab,above] {$c,h$} (c4);
+\node (dd) at ($(c2)!0.5!(c3)$) {$\cdots$};
+\draw[arr] (c2) -- (dd); \draw[arr] (dd) -- (c3);
+\node[op, right=0.8cm of c4] (lin) {linear\\layer};
+\node[good, right=0.6cm of lin] (p) {$p$};
+\draw[arr] (c4) -- node[lab,above] {$h$} (lin); \draw[arr] (lin) -- (p);
+\end{tikzpicture}
+\caption{The LSTM unrolled over time. It is one cell that is applied 24 times.}
+\end{figure}
+
+\fig{window}{A real input window (each row scaled to its own mean and spread). The LSTM sees that the last hour had many crashes, that taxi demand is
+high and that it became warmer and windier.}
+
+\textbf{Inside the cell} three gates decide what happens to the memory. A gate is a vector of numbers between 0 (closed) and 1 (open),
+computed from the new input $x_t$ and the last output $h_{t-1}$:
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\node[lab] (cin) at (-0.6,2.2) {$c_{t-1}$};
+\node[circ] (m1) at (1.9,2.2) {$\times$};
+\node[circ] (a1) at (5.1,2.2) {$+$};
+\node[lab] (cout) at (12.1,2.2) {$c_t$ (memory)};
+\draw[arr] (cin) -- (m1); \draw[arr] (m1) -- (a1); \draw[arr] (a1) -- (cout);
+\node[gatebox] (f) at (1.9,0.4) {forget gate $f$\\{\footnotesize keep how much?}};
+\node[gatebox] (i) at (5.1,-0.35) {input gate $i$\\{\footnotesize store how much?}};
+\node[key] (g) at (7.9,-0.35) {candidate $\tilde c$\\{\footnotesize what is new?}};
+\node[circ] (m2) at (5.1,1.1) {$\times$};
+\node[gatebox] (o) at (10.5,-0.35) {output gate $o$\\{\footnotesize show how much?}};
+\node[circ] (m3) at (10.5,1.1) {$\times$};
+\node[lab] (hout) at (12.6,1.1) {$h_t$ (output)};
+\draw[arr] (f) -- (m1); \draw[arr] (i) -- (m2); \draw[arr] (m2) -- (a1);
+\draw[arr] (g) |- (m2); \draw[arr] (o) -- (m3); \draw[arr] (m3) -- (hout);
+\draw[arr] (10.5,2.2) -- node[lab,right] {tanh} (m3);
+\node[box, minimum width=11cm] (xh) at (6.0,-1.75) {new input $x_t$ together with last output $h_{t-1}$};
+\foreach \n in {f,i,g,o} \draw[arr] (\n |- xh.north) -- (\n);
+\end{tikzpicture}
+\caption{One LSTM cell. The memory runs along the top and is changed only by the forget gate and the input gate.}
+\end{figure}
+\vspace{-0.6em}
+\begin{align*}
+f &= \sigma(W_f[x_t,h_{t-1}]+b_f), & i &= \sigma(W_i[x_t,h_{t-1}]+b_i), & o &= \sigma(W_o[x_t,h_{t-1}]+b_o),\\
+\tilde c &= \tanh(W_c[x_t,h_{t-1}]+b_c), & c_t &= f\odot c_{t-1}+i\odot\tilde c, & h_t &= o\odot\tanh(c_t).
+\end{align*}
+
+$\sigma$ is the sigmoid and $\odot$ multiplies number by number. The memory is mostly \emph{added to}, not overwritten, so an event many hours
+ago can still count.
+
+\begin{algo}{How it learns (the same for T-GCN and STGCN)}
+\begin{enumerate}
+  \item Start with random weights. Set the output bias to the average crash rate, so the first steps are not wasted on it.
+  \item Take 64 random hours, all 22 districts, and compute the predictions and the log loss.
+  \item Go backwards through the network and compute for each weight how the loss would change (backpropagation).
+  \item Move every weight a small step against the loss (optimiser AdamW). One pass over 12,800 random hours is an \emph{epoch}.
+  \item After each epoch measure the PR-AUC on 2024. Stop after four epochs without a new best, at the latest after 30, and return to the best
+  weights. During training, random parts of the network are switched off (dropout), so it cannot rely on single paths.
+\end{enumerate}
+\end{algo}
+
+\facts{24 hours of one district}{64 memory cells, one layer, dropout 0.2, learning rate 0.001}{patterns over time that nobody wrote down as a feature}{it does
+not see the other districts; slow (990 s of training on one core)}
+
+%------------------------------------------------------------------
+\section{T-GCN: a memory that looks at its neighbours}
+
+T-GCN joins two ideas: a \textbf{graph convolution} mixes each district with its neighbours, and a \textbf{GRU}, a simpler relative of the LSTM,
+carries a memory through time.
+
+\subsection{The graph}
+
+Two districts are connected when they share a border. The graph convolution is one step of ``ask your neighbours'': each district
+takes a weighted average of its own values and those of the districts around it.
+
+\fig{graph}{Left: the graph. Right: how many steps apart the districts are, seen from district 12.}
+
+With $A$ the 22\,$\times$\,22 table of borders (1 = shared border), $I$ the identity (each district also asks itself) and $D$ the number of partners of
+each district, the mixing is
+\[ \hat L = D^{-1/2}(A+I)D^{-1/2}, \qquad \text{GC}(X)=\hat L\,X\,W+b. \]
+The factor $D^{-1/2}$ keeps districts with many neighbours from getting larger values only because of their number.
+
+\subsection{The cell}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\node[box, minimum width=2.8cm] (x) at (0,0) {input $x_t$\\{\footnotesize 22 districts $\times$ 51}};
+\node[box, minimum width=2.8cm] (h) at (0,2.1) {memory $h_{t-1}$\\{\footnotesize 22 districts $\times$ 64}};
+\node[key] (g1) at (3.9,0) {graph\\convolution 1};
+\node[gatebox] (u) at (7.2,0.55) {update gate $u$};
+\node[gatebox] (r) at (7.2,-0.55) {reset gate $r$};
+\node[key] (g2) at (10.6,-0.55) {graph\\convolution 2};
+\node[box] (c) at (13.4,-0.55) {candidate $\tilde h$};
+\node[op] (mix) at (10.6,2.1) {$u\odot h_{t-1}+(1-u)\odot\tilde h$};
+\node[good] (hn) at (14.1,2.1) {memory $h_t$};
+\draw[arr] (x) -- (g1); \draw[arr] (h.south) ++(0.9,0) |- ($(g1.west)+(0,0.25)$);
+\draw[arr] (g1) -- (u.west); \draw[arr] (g1) -- (r.west);
+\draw[arr] (r) -- (g2); \draw[arr] (g2) -- (c);
+\draw[arr] (u.north) |- ($(mix.west)+(0,-0.18)$); \draw[arr] (h) -- ($(mix.west)+(0,0.0)$);
+\draw[arr] (c.north) |- ($(mix.south)+(1.2,-0.45)$) -- ($(mix.south)+(1.2,0)$);
+\draw[arr] (mix) -- (hn);
+\draw[arr] (x.south) |- (4,-1.6) -| (g2.south);
+\end{tikzpicture}
+\caption{One step of T-GCN: a GRU whose two linear layers are graph convolutions. It is applied to the last 6 hours in order; a
+linear layer turns the last memory of each district into its probability.}
+\end{figure}
+\vspace{-0.4em}
+\[ [r,u]=\sigma\bigl(\text{GC}_1[x_t,h_{t-1}]\bigr),\qquad \tilde h=\tanh\bigl(\text{GC}_2[x_t,\,r\odot h_{t-1}]\bigr),\qquad
+h_t=u\odot h_{t-1}+(1-u)\odot\tilde h. \]
+
+The \textbf{update gate} decides how much of the old memory stays. The \textbf{reset gate} decides how much of it is used to form the new candidate. As both
+convolutions ask the neighbours, news travels up to two borders per hour.
+
+\begin{notebox}{A defect in the published code}
+We use the authors' PyTorch code unchanged. While preparing this document we found that it does not do what the equations say. The
+first convolution returns, for each district, 64 reset values and 64 update values, laid out district after district. The code cuts this list in the \emph{middle}. The first half
+holds both gates of districts 1--11 of the list, the second half those of the other eleven. So nearly every district is steered by gates that were
+computed for a different one.
+
+\smallskip
+\centering
+\begin{tikzpicture}[font=\footnotesize]
+\foreach \d in {0,...,3} {
+  \pgfmathtruncatemacro{\n}{\d+1}
+  \draw[fill=softgreen] (\d*1.6,0) rectangle ++(0.8,0.45) node[midway] {$r_\n$};
+  \draw[fill=softyellow] (\d*1.6+0.8,0) rectangle ++(0.8,0.45) node[midway] {$u_\n$};
+}
+\draw[gate, very thick, dashed] (3.2,-0.3) -- (3.2,0.75);
+\node[text=gate, align=center] at (3.2,1.05) {the code cuts here};
+\node at (1.6,-0.45) {used as ``reset gates''}; \node at (4.8,-0.45) {used as ``update gates''};
+\node[align=left, anchor=west] at (7.0,0.2) {Example with four districts: district 3 needs\\$r_3$ and $u_3$, but is given $r_2$ and $r_4$.};
+\end{tikzpicture}
+
+\smallskip\raggedright
+The network can still learn, because its weights adapt to the mix-up. We trained a corrected version on all four tasks: the score
+changed by at most 0.0006, so the defect does not hide a better model (\texttt{model\_comparison.pdf}, section 6).
+\end{notebox}
+
+\facts{6 hours of all districts, and the borders}{64 memory cells, dropout 0.2, learning rate 0.001}{using neighbours without hand-made
+neighbour features; smallest network of the three}{the graph is fixed and only knows borders, not roads or traffic flow}
+
+%------------------------------------------------------------------
+\section{STGCN: sliding filters over time and map}
+
+STGCN has no memory at all. It treats the 12 hours $\times$ 22 districts like a picture and slides small filters over it. All hours are processed
+at once, not one after the other.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.32cm]
+\tikzset{lay/.style={box, minimum height=1.35cm, text width=1.42cm, inner sep=2pt, font=\footnotesize}}
+\node[lay] (in) {input\\12 h\\51 values};
+\node[lay, fill=soft, right=of in] (t1) {time filter\\10 h\\64};
+\node[lay, fill=softgreen, right=of t1] (g1) {map filter\\10 h\\16};
+\node[lay, fill=soft, right=of g1] (t2) {time filter\\8 h\\64};
+\node[lay, fill=soft, right=0.6cm of t2] (t3) {time filter\\6 h\\64};
+\node[lay, fill=softgreen, right=of t3] (g2) {map filter\\6 h\\16};
+\node[lay, fill=soft, right=of g2] (t4) {time filter\\4 h\\64};
+\node[lay, fill=soft, right=0.6cm of t4] (t5) {time filter\\1 h\\128};
+\node[lay, fill=softyellow, below=0.75cm of t5] (fc) {two linear layers\\128, 1};
+\node[good, left=0.5cm of fc] (p) {22 probabilities};
+\foreach \a/\b in {in/t1,t1/g1,g1/t2,t2/t3,t3/g2,g2/t4,t4/t5,t5/fc,fc/p} \draw[arr] (\a) -- (\b);
+\begin{scope}[on background layer]
+\node[draw=accent, dashed, rounded corners=3pt, fit=(t1)(g1)(t2), inner sep=3pt, label={[lab]above:block 1}] {};
+\node[draw=accent, dashed, rounded corners=3pt, fit=(t3)(g2)(t4), inner sep=3pt, label={[lab]above:block 2}] {};
+\end{scope}
+\end{tikzpicture}
+\caption{STGCN. Under each layer: the hours left and the number of values per district and hour. Each time filter of width 3 shortens the window by two
+hours; the last one has width 4.}
+\end{figure}
+
+\textbf{Time filter (gated convolution).} A filter of width 3 looks at three consecutive hours and computes two results, $P$ and $Q$. The output is
+$(P+x)\odot\sigma(Q)$: $Q$ acts as a gate and decides which parts of $P$ pass. $x$ is the input itself, so a layer only has to learn
+what to add.
+
+\textbf{Map filter (Chebyshev graph convolution).} With the graph Laplacian $L=I-D^{-1/2}AD^{-1/2}$, scaled to $\tilde L$ with values between $-1$ and 1,
+\[ T_0=X,\qquad T_1=\tilde L X,\qquad T_2=2\tilde L\,T_1-T_0,\qquad \text{output}=T_0\Theta_0+T_1\Theta_1+T_2\Theta_2 . \]
+$T_0$ is the district itself, $T_1$ brings in the direct neighbours and $T_2$ the neighbours of the neighbours. The weights
+$\Theta_k$ say how much each ring counts.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=0.95]
+\tikzset{n/.style={circle, draw=white, line width=1pt, minimum size=0.52cm, inner sep=0pt, font=\footnotesize}}
+\definecolor{r0}{HTML}{0E3D7E}\definecolor{r1}{HTML}{338CED}\definecolor{r2}{HTML}{B6D5F8}\definecolor{r3}{HTML}{ECECEC}
+\foreach \k/\xs/\t in {0/0/{$\Theta_0$: itself},1/5.2/{$\Theta_1$: 1 border},2/10.4/{$\Theta_2$: 2 borders}} {
+\begin{scope}[xshift=\xs cm]
+  \coordinate (a) at (1.6,0.9); \coordinate (b) at (0.7,1.6); \coordinate (c) at (2.6,1.5); \coordinate (d) at (1.7,-0.1);
+  \coordinate (e) at (-0.3,1.2); \coordinate (f) at (3.6,1.0); \coordinate (g) at (0.6,-0.3); \coordinate (h) at (2.8,-0.4); \coordinate (i) at (4.0,0.0);
+  \foreach \p/\q in {a/b,a/c,a/d,b/e,c/f,d/g,d/h,f/i,h/i,b/c} \draw[black!45] (\p) -- (\q);
+  \foreach \p in {i} \node[n, fill=r3] at (\p) {};
+  \ifnum\k>1 \foreach \p in {e,f,g,h} \node[n, fill=r2] at (\p) {}; \else \foreach \p in {e,f,g,h} \node[n, fill=r3] at (\p) {}; \fi
+  \ifnum\k>0 \foreach \p in {b,c,d} \node[n, fill=r1] at (\p) {}; \else \foreach \p in {b,c,d} \node[n, fill=r3] at (\p) {}; \fi
+  \node[n, fill=r0, text=white] at (a) {d};
+  \node[lab] at (1.7,-1.0) {\t};
+\end{scope}}
+\end{tikzpicture}
+\caption{How far the map filter reaches. Two blocks in a row reach four borders. (The normalisation between the layers averages over all
+districts and adds a weak link to the rest of the city.)}
+\end{figure}
+
+\facts{12 hours of all districts, and the borders}{the sizes in the figure, dropout 0.3, learning rate 0.0003}{the best ranking in three of four tasks, although by a hair;
+parallel, so faster per weight than a memory network}{largest network (172,289 weights); hard to explain a single prediction}
+
+%------------------------------------------------------------------
+\section{GSNet: a reference from the literature}
+
+GSNet (AAAI 2021) was built for traffic accident risk and tested on Chicago. It predicts a map of 20\,$\times$\,20 grid cells, not police districts, so it
+\textbf{cannot be compared} with the models above. We ran it only on its own data, to know what a specialised model does.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.4cm]
+\tikzset{s/.style={box, font=\footnotesize, minimum height=1.0cm, text width=2.05cm, inner sep=2.5pt}}
+\node[s] (g0) at (0,0) {city maps of 7 earlier hours};
+\node[s, fill=soft, right=of g0] (g1) {image filters 3\,$\times$\,3};
+\node[s, fill=softyellow, right=of g1] (g2) {GRU over the 7 hours};
+\node[s, fill=softgate, right=of g2] (g3) {attention: which hour counts?};
+\node[s] (s0) at (0,-1.7) {graph values of the same hours};
+\node[s, fill=softgreen, right=of s0] (s1) {graph filters: similar roads, similar risk};
+\node[s, fill=softyellow, right=of s1] (s2) {GRU over the 7 hours};
+\node[s, fill=softgate, right=of s2] (s3) {attention: which hour counts?};
+\node[s, fill=soft, right=0.7cm of g3, yshift=-0.85cm] (fu) {weighted sum, linear layer};
+\node[s, fill=softgreen, right=of fu] (out) {risk map of the next hour};
+\foreach \a/\b in {g0/g1,g1/g2,g2/g3,s0/s1,s1/s2,s2/s3,g3/fu,s3/fu,fu/out} \draw[arr] (\a) -- (\b);
+\end{tikzpicture}
+\caption{GSNet. Upper branch: nearby cells. Lower branch: cells that are far apart but similar.}
+\end{figure}
+
+Its input is unusual: the same hour one, two, three and four weeks ago, plus the last three hours. The attention looks at the target hour and weekday
+and decides which of the seven matter. The loss gives cells with higher risk a larger weight, because most cells are zero most of the time.
+
+%------------------------------------------------------------------
+\section{Side by side}
+
+{\small
+\begin{tabularx}{\linewidth}{@{}l L L r@{}}
+\toprule
+\textbf{Model} & \textbf{Why it can be better} & \textbf{What holds it back here} & \textbf{PR-AUC} \\
+\midrule
+Historical rate & cannot overfit, needs no live data & blind to today: weather, traffic, recent crashes & 0.6161 \\
+Logistic regression & simple and stable & no combinations of conditions & 0.6155 \\
+XGBoost & combinations of conditions, reasons & depends on hand-made lag features & 0.6308 \\
+LSTM & finds its own time patterns & the useful ones are already features & 0.6285 \\
+T-GCN & sees neighbours directly & only 22 districts, little news from them & 0.6302 \\
+STGCN & sees time and map in one pass & gains too little for its size & 0.6322 \\
+\bottomrule
+\end{tabularx}}
+
+{\footnotesize Any crash, next hour, test year 2025. PR-AUC of a model without skill: 0.3826.}
+
+\textbf{Why do such different models end so close together?} The data suggest two reasons, which we have not proven. First, the features already contain what the
+networks could discover: the last hour, the last day, the last week and the neighbours. Second, whether a crash happens in one particular hour is largely chance. Once a
+model knows how busy the district is at that time, little is left to predict. In such a case the simplest strong model is the right choice, and the
+rule fixed in the design document says the same.
+
+\section{Words used in this document}
+
+{\small
+\begin{tabularx}{\linewidth}{@{}P{3.2cm} L@{}}
+\toprule
+PR-AUC & area under the precision-recall curve: how well the hours with a crash are ranked above the others. A model without skill scores the crash rate, a
+perfect one 1 \\
+Log-odds & $\log\frac{p}{1-p}$; 0 means 50\,\%. Models add up evidence on this scale and the sigmoid turns it back into a probability \\
+Feature & one input number of a row \\
+Epoch & one round of training of a network, here 12,800 random hours \\
+Early stopping & stop training when a year that is not trained on shows no more progress \\
+Dropout & switch off random parts of a network while training, against learning by heart \\
+Gate & numbers between 0 and 1 that let information pass or hold it back \\
+Convolution & the same small filter applied at every position, in time or on the map \\
+Laplacian & a matrix made from the map that mixes every district with its neighbours \\
+\bottomrule
+\end{tabularx}}
+
+\section*{Sources}
+{\small
+\begin{itemize}
+\item XGBoost: Chen and Guestrin, KDD 2016. TreeSHAP: Lundberg et al., Nature Machine Intelligence 2020.
+\item LSTM: Hochreiter and Schmidhuber, Neural Computation 1997.
+\item T-GCN: Zhao et al., IEEE T-ITS 2020; code \url{https://github.com/lehaifeng/T-GCN}.
+\item STGCN: Yu, Yin and Zhu, IJCAI 2018; code \url{https://github.com/hazdzz/STGCN}.
+\item GSNet: Wang et al., AAAI 2021; code \url{https://github.com/wanhuaiyu/GSNet}.
+\item Exact versions and licences: \texttt{doc/layers/models\_layer.pdf}. Our adapters: \texttt{src/accident\_risk/models/}.
+\end{itemize}}
+\end{document}

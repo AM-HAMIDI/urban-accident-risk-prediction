@@ -1,0 +1,10 @@
+{
+  "hour_local": "2025-10-17 16:00",
+  "district": 8,
+  "sum_log_odds": 2.7551636695861816,
+  "class_weight": 1.604608115799849,
+  "p_weighted": 0.9402042627334595,
+  "p": 0.9073990748321082,
+  "level": "Critical",
+  "crash_happened": 1
+}

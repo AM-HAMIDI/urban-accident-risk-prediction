@@ -1,0 +1,6 @@
+model,size_kb,request_ms,fit_seconds,hours_of_input
+logistic_regression,0.4,3.23,18.1,1
+xgboost,2378.6,2.24,43.7,1
+lstm,117.3,2.75,990.1,24
+tgcn,87.3,2.61,242.0,6
+stgcn,673.0,2.95,900.1,12

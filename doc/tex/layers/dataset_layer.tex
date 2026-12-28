@@ -1,0 +1,281 @@
+\input{../style}
+\begin{document}
+\sloppy
+\doctitle{Dataset Layer}{Sources, acquisition, cleaning, verification and updates}{Phases P1 to P3}
+
+\section{Purpose}
+
+The model predicts, for each of Chicago's \textbf{22 police districts} and each \textbf{hour}, the probability that at least one traffic crash occurs in the next \emph{h} hours. To do this it needs five groups of open data: the crashes themselves, the district boundaries, the road network, traffic conditions and weather.
+
+The dataset layer does three things:
+
+\begin{enumerate}
+\item \textbf{Acquisition.} It downloads every source completely from its upstream API into a raw snapshot with a manifest (upstream version, fetch time, SHA-256 per file).
+\item \textbf{Ingestion, verification and cleaning.} It turns each raw snapshot into one clean, typed, de-duplicated Parquet table. Every cleaning rule records how many rows it affected, and a set of automatic checks must pass before the table is accepted.
+\item \textbf{Updates and archiving.} It checks upstream for newer versions, rebuilds only what changed, zips the replaced version with its date and version number, and deletes archives older than a threshold.
+\end{enumerate}
+
+Later layers (features, models, API) read \textbf{only} the clean tables, never the raw files.
+
+
+\section{Data sources}
+
+\begin{figure}[H]\centering\includegraphics[width=0.95\linewidth]{../../../reports/figures/00_coverage.png}\caption{Time coverage of every source.}\end{figure}
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}l>{\hsize=0.65\hsize\raggedright\arraybackslash}X>{\hsize=1.58\hsize\raggedright\arraybackslash}X>{\hsize=1.53\hsize\raggedright\arraybackslash}X>{\hsize=0.56\hsize\raggedright\arraybackslash}X>{\hsize=0.68\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{\#} & \textbf{Group} & \textbf{Upstream} & \textbf{Access method} & \textbf{Clean coverage} & \textbf{Clean rows} \\
+\midrule\endhead
+1 & \textbf{Traffic crashes} & City of Chicago Data Portal, \emph{Traffic Crashes -- Crashes} (\texttt{85ca-t3if}) & full CSV export of the portal & 2017-09-01 $\rightarrow$ 2026-11-03 & 1,010,730 \\
+2 & \textbf{Police districts, beats, community areas} & Chicago portal \texttt{24zt-jpfn}, \texttt{n9it-hstw}, \texttt{igwz-8jzy} & GeoJSON (Socrata API) & current boundaries & 22 / 274 / 77 \\
+3 & \textbf{Road network} & OpenStreetMap through OSMnx (Overpass API) & drivable graph inside the city polygon & snapshot 2026-11-26 & 79,614 edges, 30,463 nodes \\
+4a & \textbf{Traffic speed} & Chicago Traffic Tracker -- historical congestion by region (\texttt{kf7e-cur8}) & SoQL queries, one per month & 2018-03-09 $\rightarrow$ 2026-04-30 & 29 regions $\times$ hours = 2,069,498 \\
+4b & \textbf{Traffic demand} & Chicago Taxi Trips 2013--2023 (\texttt{wrvz-psew}) and 2024-- (\texttt{ajtu-isnz}) & SoQL aggregated on the server (pickups per community area and 15 min), weekly windows & 2018-03-01 $\rightarrow$ 2026-11-01 & 77 areas $\times$ hours = 5,852,616 \\
+5 & \textbf{Weather} & Open-Meteo Historical Weather API (ERA5 reanalysis) & hourly series at the 22 district centroids, one request per year & 2018-03-01 $\rightarrow$ 2026-11-21 & 22 districts $\times$ hours = 1,683,132 \\
+\bottomrule
+\end{xltabular}}
+
+\textbf{Study period.} Citywide crash reporting starts in September 2017; the Traffic Tracker starts in March 2018. The common study period therefore starts on \textbf{2018-03-01}. Crashes are kept from 2017-09-01 so that history features (lags) are available from the first study hour.
+
+\textbf{Why these sources.} Chicago is used as the reference city because all five groups are open, hourly and long-running. Tehran has no equivalent open data, so every city-specific value is kept in \texttt{config/\allowbreak config.\allowbreak yaml} for a later transfer (see the design document, section 1).
+
+\subsection{Acquisition details}
+
+\begin{itemize}
+\item \textbf{Server-side aggregation.} The taxi table has hundreds of millions of trips. Instead of downloading individual trips, the SoQL query groups them on the portal into \emph{(community area, 15-minute slot) $\rightarrow$ trip count}. This cuts the transfer from many gigabytes to about 100 MB.
+\item \textbf{Chunked and resumable.} Traffic is fetched in 105 monthly chunks and taxi in 420 weekly chunks. Each chunk is written atomically, so an interrupted download resumes with only the missing chunks. Requests are retried with exponential back-off, and a download whose connection breaks starts again.
+\item \textbf{Address of the crash export.} The portal switched off \texttt{/\allowbreak api/\allowbreak views/\allowbreak \textless{}id\textgreater{}/\allowbreak rows.\allowbreak csv} in December 2026. The layer now uses its successor \texttt{/\allowbreak api/\allowbreak v3/\allowbreak views/\allowbreak \textless{}id\textgreater{}/\allowbreak export.\allowbreak csv}, which has the same columns.
+\item \textbf{Incremental updates.} On update, chunks older than the last 2 months are reused and only the trailing months are downloaded again.
+\item \textbf{Manifest.} Each raw snapshot (\texttt{dataset/\allowbreak raw/\allowbreak \textless{}source\textgreater{}/\allowbreak manifest.\allowbreak json}) records the upstream version stamp (Socrata \texttt{rowsUpdatedAt}, the Overpass timestamp or the last ERA5 date), the fetch time and the SHA-256 checksum of every file.
+\end{itemize}
+
+
+\section{Cleaning and verification rules}
+
+All times are converted to \textbf{UTC} for storage and joins. Local time is America/Chicago, and DST is handled explicitly: an ambiguous hour is mapped to its first occurrence, and a non-existent hour is shifted forward. Every rule below is logged with the number of affected rows in \texttt{reports/\allowbreak data\_\allowbreak quality/\allowbreak quality\_\allowbreak report.\allowbreak md} (and \texttt{.json}). The counts shown are from the current build.
+
+\subsection{Boundaries (districts, beats, community areas)}
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}>{\hsize=1.44\hsize\raggedright\arraybackslash}X>{\hsize=0.56\hsize\raggedright\arraybackslash}Xr@{}}
+\toprule
+\textbf{Rule} & \textbf{Action} & \textbf{Rows} \\
+\midrule\endhead
+District 31 (airport / unincorporated area, not a patrol district) & dropped & 3 polygons \\
+Invalid polygon geometry & repaired (\texttt{make\_valid}) & 0 \\
+Multipart polygons & dissolved by district number & 0 \\
+Beats belonging to an excluded district & dropped & 3 \\
+Beat district $\neq$ district polygon containing the beat & checked & 0 \\
+\bottomrule
+\end{xltabular}}
+
+Result: exactly \textbf{22 districts} (599.6 km$^2$) and \textbf{274 beats}. A district adjacency table (\textbf{45 pairs} that share a border longer than 50 m) is built for the neighbour features and the graph models.
+
+\subsection{Crashes}
+
+Rows in: 1,109,972 $\rightarrow$ rows out: \textbf{1,010,730}.
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}>{\hsize=1.96\hsize\raggedright\arraybackslash}X>{\hsize=0.59\hsize\raggedright\arraybackslash}X>{\hsize=0.44\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Rule} & \textbf{Action} & \textbf{Rows} \\
+\midrule\endhead
+Schema check against the reference column list (drift detection) & reported & 0 new / 0 missing \\
+Exact duplicate rows; duplicate \texttt{crash\_\allowbreak record\_\allowbreak id} (latest police notification kept) & dropped & 0 \\
+Crash before citywide reporting (\textless{} 2017-09-01) & dropped & 99,242 \\
+Crash date in the future, or unparseable & dropped & 0 \\
+DST-ambiguous / non-existent local times & fixed & 210 \\
+\texttt{crash\_hour}, \texttt{crash\_\allowbreak day\_\allowbreak of\_\allowbreak week}, \texttt{crash\_month} inconsistent with \texttt{crash\_date} & recomputed & 0 \\
+Posted speed limit outside 5--70 mph or not a multiple of 5 (entry errors such as 3, 39, 99) & set to null & 5,740 \\
+Lane count outside 1--12 & set to null & 4,042 \\
+Coordinates missing & flagged \texttt{geo\_\allowbreak valid\ =\allowbreak \ false} & 8,285 \\
+Coordinates at (0, 0) & set to null & 66 \\
+Coordinates outside the city bounding box or outside all districts & set to null & 0 \\
+Coordinates $\leq$ 100 m outside the district polygons (boundary streets) & assigned to the nearest district & 312 \\
+District taken from the beat code when coordinates are missing & fixed & 8,270 \\
+Beat code not a current beat & flagged & 84 \\
+District from polygon $\neq$ district from beat code & cross-check & 1,107 (99.89\,\% agree) \\
+No district at all (no coordinates and no valid beat) & kept for citywide counts only & 81 \\
+\texttt{injuries\_\allowbreak total} $\neq$ sum of injury classes & flagged \texttt{injuries\_\allowbreak inconsistent} & 0 \\
+\bottomrule
+\end{xltabular}}
+
+\textbf{Severity labels} (used as targets):
+
+\begin{itemize}
+\item \texttt{any\_crash} = 1 for every record.
+\item \texttt{injury\_crash} = 1 if \texttt{injuries\_\allowbreak total} \textgreater{} 0, or if the most severe injury is fatal, incapacitating or non-incapacitating. There are \textbf{154,268} such crashes (15.3\,\%).
+\item \texttt{fatal\_crash} (1,092) and \texttt{ksi\_crash} (killed or seriously injured) are also kept.
+\end{itemize}
+
+\begin{figure}[H]\centering\includegraphics[width=0.62\linewidth]{../../../reports/figures/02_crash_density_map.png}\caption{Crash density with the 22 police districts.}\end{figure}
+
+Overall, 99.17\,\% of crashes have valid coordinates and 99.99\,\% are assigned to a district.
+
+\subsection{Road network (OpenStreetMap)}
+
+\begin{center}\small
+\begin{tabular}{@{}llr@{}}
+\toprule
+\textbf{Rule} & \textbf{Action} & \textbf{Rows} \\
+\midrule
+Duplicate edges (u, v, key), zero-length edges, edges outside the city & dropped & 0 \\
+Self-loops (cul-de-sacs) & kept & 86 \\
+Lanes outside 1--12 or fractional & set to null & 1 \\
+\texttt{maxspeed} outside 5--75 mph & set to null & 0 \\
+\texttt{maxspeed} tag absent in OSM & informational & 72,622 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Total length is 10,592 km. By class: residential 6,586 km, secondary 1,725 km, tertiary 1,327 km, motorway 282 km, primary 259 km.
+
+\subsection{Traffic speed (Traffic Tracker)}
+
+Rows in: 10,776,684 ten-minute records $\rightarrow$ \textbf{2,069,498} region-hours.
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}>{\hsize=1.56\hsize\raggedright\arraybackslash}X>{\hsize=0.44\hsize\raggedright\arraybackslash}Xr@{}}
+\toprule
+\textbf{Rule} & \textbf{Action} & \textbf{Rows} \\
+\midrule\endhead
+Exact duplicate rows; duplicate (region, time) & dropped & 0 \\
+DST-ambiguous / non-existent tracker times & fixed & 1,276 \\
+Speed $\leq$ 0 (the tracker's code for ``no estimate'') & set to null & 896,315 \\
+Speed \textgreater{} 80 mph (estimation error) & set to null & 2,570 \\
+Aggregation to region-hour: mean speed, total bus count and GPS reads, \texttt{n\_obs}, \texttt{n\_valid} & --- & --- \\
+Region-hours with no valid speed & imputed, \texttt{was\_\allowbreak imputed\ =\allowbreak \ 1} & 274,040 (13.2\,\%) \\
+\bottomrule
+\end{xltabular}}
+
+\textbf{Imputation uses a fallback chain.} First, the median of the same region, local hour and weekday (261,298 values). If that slot is never observed, the same region and hour on any weekday (6,796). Failing that, the region's median (5,946). The fallbacks are needed because 30 (region, weekday, hour) slots never have a valid speed upstream, mostly night hours in region 28.
+
+\textbf{Upstream gaps.} Three whole months are missing upstream (2023-10, 2024-04, 2024-05), and the feed has not been updated since 2026-04-30. Both are visible in \texttt{reports/\allowbreak figures/\allowbreak 08\_\allowbreak traffic\_\allowbreak speed.\allowbreak png}.
+
+\subsection{Traffic demand (taxi pickups)}
+
+Rows in: 7,632,549 (area, 15-min slot) counts $\rightarrow$ \textbf{5,852,616} area-hours.
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}>{\hsize=2.01\hsize\raggedright\arraybackslash}X>{\hsize=0.54\hsize\raggedright\arraybackslash}X>{\hsize=0.46\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Rule} & \textbf{Action} & \textbf{Rows} \\
+\midrule\endhead
+Duplicate (area, 15-min slot) across chunks & summed & 0 \\
+Trips with unknown community area (outside Chicago or masked for privacy) & dropped & 4,244,483 trips (5.7\,\%) \\
+DST-ambiguous / non-existent slots & fixed & 590 \\
+Full 77 areas $\times$ hours grid; an hour without trips is a true zero & zero-filled & --- \\
+Hours with zero trips citywide (feed outage) & flagged \texttt{city\_\allowbreak feed\_\allowbreak gap\ =\allowbreak \ 1} & 8 \\
+\bottomrule
+\end{xltabular}}
+
+There are 69.7 M pickups in total, with a median of 18,176 per day. The 2020 COVID drop is real and visible in \texttt{reports/\allowbreak figures/\allowbreak 09\_\allowbreak taxi\_\allowbreak pickups.\allowbreak png}.
+
+\subsection{Weather (ERA5)}
+
+Rows: \textbf{1,683,132} district-hours for 10 variables: temperature, relative humidity, precipitation, rain, snowfall, snow depth, wind speed, wind gusts, cloud cover and WMO weather code.
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}>{\hsize=1.35\hsize\raggedright\arraybackslash}X>{\hsize=0.65\hsize\raggedright\arraybackslash}Xr@{}}
+\toprule
+\textbf{Rule} & \textbf{Action} & \textbf{Rows} \\
+\midrule\endhead
+Duplicate (district, hour); unparseable time & dropped & 0 \\
+Values outside physical ranges (e.g. temperature outside $-$45\ldots50 \textdegree{}C, precipitation \textless{} 0) & set to null & 0 \\
+Invalid WMO weather code & set to null & 0 \\
+Gaps $\leq$ 3 h & linear interpolation, \texttt{was\_\allowbreak imputed\ =\allowbreak \ 1} & 0 \\
+Gaps \textgreater{} 3 h & left missing and flagged & 0 \\
+\bottomrule
+\end{xltabular}}
+
+The 22 district centroids fall into \textbf{10 distinct ERA5 grid cells} (about 0.25\textdegree{} resolution), so neighbouring districts can share identical weather. This is a property of ERA5, not an error.
+
+
+\section{Automatic verification (data tests)}
+
+After cleaning, every table must pass the checks below before it replaces the current version. They run through \texttt{accident-risk\ validate} and through \texttt{pytest\ -m\ data}.
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}l>{\hsize=1.00\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Source} & \textbf{Check} \\
+\midrule\endhead
+boundaries & exactly 22 districts; district 31 absent; valid WGS84 geometries; centroids inside their polygon; adjacency symmetric and connected; beats unique and mapped; 77 community areas \\
+crashes & \texttt{crash\_\allowbreak record\_\allowbreak id} unique; no duplicate events (same time, place, units, injuries; 0.053\,\% tolerated); timestamps within the reporting window and not in the future; \texttt{hour\_utc} = floored UTC time; \textbf{all valid coordinates inside the bounding box and inside the district polygons (+100 m)}; district ids valid; numeric domains; severity labels consistent; sorted by time \\
+roads & edges unique, positive length, valid geometry; inside the city; every edge endpoint exists as a node \\
+traffic & unique (region, hour); complete region $\times$ hour grid; every speed in (0, 80{]} mph; counts consistent; imputed share \textless{} 50\,\%; region boxes inside the bounding box \\
+taxi & unique (area, hour); complete 77 $\times$ hour grid; counts non-negative and non-null \\
+weather & unique (district, hour); complete 22 $\times$ hour grid; values in physical ranges; missing \textless{} 0.1\,\% \\
+all & SHA-256 of each clean file matches \texttt{dataset/\allowbreak clean/\allowbreak manifest.\allowbreak json} \\
+\bottomrule
+\end{xltabular}}
+
+\textbf{Current result: 44 / 44 checks pass.} The test suite also contains unit tests of the cleaning rules on small synthetic inputs (DST handling, gap filling, coordinate rules, schema drift), and offline tests of the updater and archive manager.
+
+
+\section{Clean outputs}
+
+All files are in \texttt{dataset/\allowbreak clean/\allowbreak }. The directory is not tracked in git; it is rebuilt with \texttt{accident-risk\ build}.
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}>{\hsize=0.59\hsize\raggedright\arraybackslash}X>{\hsize=0.43\hsize\raggedright\arraybackslash}X>{\hsize=1.97\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{File} & \textbf{Key} & \textbf{Main columns} \\
+\midrule\endhead
+\texttt{crashes.\allowbreak parquet} & \texttt{crash\_\allowbreak record\_\allowbreak id} & \texttt{crash\_\allowbreak ts\_\allowbreak local}, \texttt{crash\_\allowbreak ts\_\allowbreak utc}, \texttt{hour\_utc}, \texttt{latitude}, \texttt{longitude}, \texttt{geo\_valid}, \texttt{district}, \texttt{beat}, \texttt{any\_crash}, \texttt{injury\_crash}, \texttt{fatal\_crash}, \texttt{ksi\_crash}, and all original attributes (typed and categorical) \\
+\texttt{districts.\allowbreak parquet} & \texttt{district} & \texttt{geometry}, \texttt{area\_km2}, \texttt{centroid\_lat}, \texttt{centroid\_lon} \\
+\texttt{district\_\allowbreak adjacency.\allowbreak parquet} & (\texttt{district}, \texttt{neighbour}) & \texttt{shared\_\allowbreak border\_\allowbreak m} \\
+\texttt{beats.parquet}, \texttt{community\_\allowbreak areas.\allowbreak parquet} & \texttt{beat} / \texttt{area} & \texttt{geometry}, \texttt{district} / \texttt{area\_km2} \\
+\texttt{roads\_\allowbreak edges.\allowbreak parquet}, \texttt{roads\_\allowbreak nodes.\allowbreak parquet} & (\texttt{u}, \texttt{v}, \texttt{key}) / \texttt{osmid} & \texttt{highway}, \texttt{lanes}, \texttt{maxspeed\_mph}, \texttt{oneway}, \texttt{length\_m}, \texttt{geometry} / \texttt{street\_count} \\
+\texttt{traffic\_\allowbreak region\_\allowbreak hour.\allowbreak parquet} & (\texttt{region\_id}, \texttt{hour\_utc}) & \texttt{speed}, \texttt{bus\_count}, \texttt{num\_reads}, \texttt{n\_obs}, \texttt{n\_valid}, \texttt{was\_imputed} \\
+\texttt{traffic\_\allowbreak regions.\allowbreak parquet} & \texttt{region\_id} & region name, bounding box \texttt{geometry} \\
+\texttt{taxi\_\allowbreak area\_\allowbreak hour.\allowbreak parquet} & (\texttt{area}, \texttt{hour\_utc}) & \texttt{pickups}, \texttt{city\_\allowbreak feed\_\allowbreak gap} \\
+\texttt{weather\_\allowbreak district\_\allowbreak hour.\allowbreak parquet} & (\texttt{district}, \texttt{hour\_utc}) & 10 weather variables, \texttt{grid\_lat}, \texttt{grid\_lon}, \texttt{was\_imputed} \\
+\texttt{manifest.json} & per source & version, upstream version, fetch / clean time, rows and SHA-256 per file \\
+\bottomrule
+\end{xltabular}}
+
+\textbf{Visual report.} \texttt{reports/\allowbreak data\_\allowbreak report.\allowbreak html} brings together the figures in \texttt{reports/\allowbreak figures/\allowbreak }: time coverage of every source, the district map, crash density map, crashes per month, hour $\times$ weekday and district, missing values, road network, traffic speed with imputed share, taxi pickups, and weather.
+
+
+\section{Updates and archive}
+
+Crashes are updated upstream every day, so the layer refreshes itself on request, or every day with the scheduled job of the packaging layer (\texttt{deploy\_\allowbreak layer.\allowbreak pdf}):
+
+\begin{Verbatim}[fontsize=\footnotesize,frame=leftline,framesep=6pt,rulecolor=\color{accent}]
+accident-risk update [--source S] [--check-only] [--ignore-period] [--force]
+\end{Verbatim}
+
+\begin{enumerate}
+\item \textbf{Update period.} Each source has its own update period: crashes 1 day, weather 1 day, traffic and taxi 7 days, boundaries and roads 30 days. A source whose last check is more recent than its period is skipped.
+\item \textbf{Version check.} The local upstream version is compared with \texttt{remote\_\allowbreak version()}. Only sources that changed upstream are rebuilt. When the boundaries change, the sources that depend on them are rebuilt too.
+\item \textbf{Staging.} The new snapshot is downloaded and cleaned in a staging directory and must pass \textbf{all} checks of section 4. If any check fails, the update is rejected and the current version stays untouched.
+\item \textbf{Archive.} Before the swap, the current raw and clean files are zipped into \texttt{dataset/\allowbreak archive/\allowbreak \textless{}source\textgreater{}\_\allowbreak \textless{}YYYYMMDD\textgreater{}\_\allowbreak v\textless{}N\textgreater{}.\allowbreak zip}, where the date is the snapshot's fetch date and \texttt{N} is the local version counter.
+\item \textbf{Retention.} Archives older than \texttt{outdated\_\allowbreak after\_\allowbreak days} (30) are deleted, but the newest archive of every source is always kept, and there are at most 10 per source. \texttt{accident-risk\ prune\ -\/\allowbreak -dry-run} shows what would be deleted.
+\item \textbf{One at a time.} A lock file stops a second command that would change the dataset while one is running.
+\item \textbf{Restore.} \texttt{accident-risk\ restore\ \textless{}zip\textgreater{}} makes an archived version current again. The replaced version is archived first.
+\end{enumerate}
+
+
+\section{Known limitations}
+
+\begin{itemize}
+\item \textbf{Traffic Tracker ends on 2026-04-30 upstream} and is missing three months (2023-10, 2024-04, 2024-05). The values there are imputed and flagged. The feature layer must not treat imputed speeds as observations.
+\item \textbf{ERA5 resolution.} There are only 10 distinct weather cells for 22 districts, so weather varies little between neighbouring districts.
+\item \textbf{Taxi demand is a proxy for traffic volume.} Pickups without a community area (5.7\,\%) cannot be placed. Drop-offs and ride-hailing (TNP) trips are not included.
+\item \textbf{Reporting lag.} Recent crashes can still be added or corrected upstream for some weeks, so the last weeks of every snapshot are provisional. The daily update replaces them.
+\item \textbf{Crash under-reporting} (minor crashes not reported to the police) cannot be corrected from the data.
+\end{itemize}
+
+
+\section{Reproducing the layer}
+
+\begin{Verbatim}[fontsize=\footnotesize,frame=leftline,framesep=6pt,rulecolor=\color{accent}]
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt && pip install -e .
+accident-risk build        # about 1-2 h on the first run (taxi and traffic downloads)
+accident-risk validate     # 44 checks
+pytest                     # unit, updater and data tests
+\end{Verbatim}
+\end{document}

@@ -1,0 +1,73 @@
+% shared preamble of every document except the design and the phasing plan
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[left=1.9cm,right=1.9cm,top=1.7cm,bottom=1.8cm]{geometry}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xltabular}
+\usepackage{textcomp}
+\usepackage{fancyvrb}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{amsmath,amssymb}
+\usepackage{float}
+\usepackage[section]{placeins}
+\usepackage{graphicx}
+\usepackage[font=small,labelfont=bf,skip=4pt]{caption}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,calc,decorations.pathreplacing,backgrounds}
+\usepackage[colorlinks=true,linkcolor=accent,urlcolor=accent,citecolor=accent]{hyperref}
+
+\definecolor{accent}{HTML}{1F5FA8}
+\definecolor{soft}{HTML}{EAF1FA}
+\definecolor{ink}{HTML}{222222}
+\definecolor{muted}{HTML}{5A5A5A}
+\definecolor{gate}{HTML}{B5462B}
+\definecolor{softgate}{HTML}{FBEDE8}
+\definecolor{softgreen}{HTML}{E3F5EF}
+\definecolor{softyellow}{HTML}{FDF3DC}
+
+\titleformat{\section}{\large\bfseries\color{accent}}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries\color{ink}}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{1.6ex}{0.6ex}
+\titlespacing*{\subsection}{0pt}{1.1ex}{0.4ex}
+\setlist{itemsep=1pt,topsep=2pt,parsep=0pt,leftmargin=1.4em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.4em}
+\renewcommand{\arraystretch}{1.15}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\graphicspath{{../../reports/selection/figures/}}
+
+\renewcommand{\topfraction}{0.95}\renewcommand{\bottomfraction}{0.9}\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.8}\setcounter{topnumber}{3}\setcounter{totalnumber}{5}
+\setlength{\textfloatsep}{12pt plus 3pt minus 3pt}\setlength{\intextsep}{10pt plus 3pt minus 3pt}
+\newcommand{\gen}[1]{\input{generated/#1}}
+\newcommand{\fig}[2]{\begin{figure}[!htb]\centering\includegraphics[width=\linewidth]{#1}\caption{#2}\label{fig:#1}\end{figure}}
+\newcommand{\doctitle}[3]{\begin{center}{\LARGE\bfseries Intelligent Urban Accident Risk Prediction}\\[0.4em]
+  {\large #1: #2}\\[0.5em]{\color{muted}\small #3 \quad$\cdot$\quad December 2026}\end{center}}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newtcolorbox{algo}[1]{colback=soft,colframe=accent,boxrule=0.6pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt,
+  fonttitle=\bfseries\small,title={#1},fontupper=\small,before skip=6pt,after skip=6pt}
+\newtcolorbox{notebox}[1]{colback=softgate,colframe=gate,boxrule=0.6pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt,
+  fonttitle=\bfseries\small,title={#1},fontupper=\small,before skip=6pt,after skip=6pt}
+\newcommand{\facts}[4]{{\small\begin{tabularx}{\linewidth}{@{}P{2.9cm} L@{}}\toprule
+  \textbf{Reads} & #1 \\ \textbf{Settings here} & #2 \\ \textbf{Strong at} & #3 \\ \textbf{Weak at} & #4 \\ \bottomrule\end{tabularx}}}
+
+\tikzset{
+  every picture/.style={font=\small},
+  box/.style={draw=black!45, rounded corners=2.5pt, align=center, inner sep=4pt, line width=0.6pt, fill=white},
+  key/.style={box, draw=accent, fill=soft},
+  op/.style={box, fill=softyellow, draw=black!45},
+  good/.style={box, fill=softgreen},
+  gatebox/.style={box, fill=softgate, draw=gate},
+  circ/.style={draw=black!55, circle, inner sep=1.2pt, minimum size=0.5cm, line width=0.6pt, fill=white},
+  arr/.style={-{Stealth[length=2mm]}, draw=black!60, line width=0.6pt},
+  lab/.style={font=\footnotesize, text=muted, align=center},
+}

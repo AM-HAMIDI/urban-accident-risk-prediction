@@ -1,0 +1,40 @@
+{
+  "note": "Reference only. The repository has no licence, so its code is git-ignored and fetched on demand instead of being redistributed.",
+  "sources": [
+    {
+      "repo": "wanhuaiyu/GSNet",
+      "commit": "1fcb22cc2fb7b7c722317f2185fb89603e097d0a",
+      "ref": "master",
+      "license": "none stated",
+      "kind": "code",
+      "committed": false,
+      "dest": "upstream",
+      "strip": "",
+      "files": {
+        "README.md": "44c72552b2d242fba23a01abdb62bd485190c049",
+        "config/chicago/GSNet_Chicago_Config.json": "e025c863515725bea9ed07fb068c9014c304a573",
+        "config/nyc/GSNet_NYC_Config.json": "e0d90772576e9f6f4d404bbce39884f6ed9f84a4",
+        "lib/dataloader.py": "f8388c38ffaf8071415a527cc48f86d8456a18ed",
+        "lib/early_stop.py": "947f86992afb385c8cb639abae8336c9c177ac2c",
+        "lib/metrics.py": "ba87564e2058bb7aa79e18a1a51bb2e41e49f3f4",
+        "lib/utils.py": "65b0c707f86cde36a5a8b10545cae4541b28f744",
+        "model/GSNet.py": "d2a892b68e8bc8875f107e5fb4cffdfd68c31686",
+        "requirement.txt": "67e07c0b8853ab5e34aa2c78ff540a094a9d0a8a",
+        "train.py": "c4c27878e04b6dc4e7fbfbf4102b74a94be92e61"
+      }
+    },
+    {
+      "repo": "wanhuaiyu/GSNet",
+      "commit": "1fcb22cc2fb7b7c722317f2185fb89603e097d0a",
+      "ref": "master",
+      "license": "none stated",
+      "kind": "data",
+      "committed": false,
+      "dest": "upstream",
+      "strip": "",
+      "files": {
+        "data.zip": "59c1b57c95643afeea53fcd42cf804d3890ffa5d"
+      }
+    }
+  ]
+}

@@ -1,0 +1,321 @@
+\input{style}
+\begin{document}
+\sloppy
+\begin{center}
+{\LARGE\bfseries Intelligent Urban Accident Risk Prediction}\\[0.4em]
+{\large Model Comparison and Selection: results, diagrams and the chosen model}\\[0.5em]
+{\color{muted} Phases P6 to P8. How the models work: \texttt{models\_explained.pdf}}\\[0.3em]
+{\color{muted}\small December 2026}
+\end{center}
+
+\section{Result in brief}
+
+\begin{algo}{XGBoost is selected for all four tasks}
+Three deep networks were trained to beat it. The best of them is ahead by at most $0.0014$ PR-AUC. The rule fixed in the design document,
+before any test, asks for $0.02$. The trained XGBoost models are stored in \texttt{trained\_models/}: four for evaluation and past data, four for live use.
+\end{algo}
+
+\begin{center}\small\gen{decision}\end{center}
+
+\begin{itemize}
+  \item \textbf{Four models are practically tied.} XGBoost, STGCN, T-GCN and LSTM differ by at most $0.0037$ PR-AUC on any task. They clearly beat
+  the simple reference, a table of past crash rates, by $0.006$ to $0.016$.
+  \item \textbf{XGBoost is the cheapest of the four.} For any crash at 1 h it trains in about 2 minutes on one core, the networks in 4 to 17. It also gives a reason for every
+  prediction.
+  \item \textbf{The risk levels work.} In hours rated Critical a crash happened 75\,\% of the time, in hours rated Low 19\,\% (any crash, next hour).
+  \item \textbf{Live use has its own four models.} Crash, taxi and traffic data arrive late or not at all, and the ordinary models then overrate the risk. The live models only
+  read what is known in time. They lose at most $0.0032$ PR-AUC (section~10).
+\end{itemize}
+
+%------------------------------------------------------------------
+\section{How the comparison was made}
+
+\textbf{Task.} For each of Chicago's 22 police districts and each hour: will there be at least one crash in the next $h$ hours? Two targets (any crash, injury crash)
+and two horizons (1 h and 3 h) make four tasks. A 24-hour horizon was planned but is useless: some crash happens within a day in 99.95\,\% of
+all cases.
+
+\textbf{Data.} 1.67 million rows (22 districts $\times$ 76,059 hours, March 2018 to November 2026), 51 features. Every model goes through the same
+test harness with the same rows:
+
+\begin{center}
+\begin{tikzpicture}[x=1.72cm,y=0.62cm]
+\foreach \y/\n/\a/\b/\c/\t in {0/{Main run}/5.83/6.83/7.83/{2025: test},-1/{Fold 1}/3.83/4.83/0/{},-2/{Fold 2}/4.83/5.83/0/{},-3/{Fold 3}/5.83/6.83/0/{}} {
+  \node[anchor=east,font=\footnotesize] at (-0.1,\y) {\n};
+  \path[fill=soft,draw=accent,text=ink] (0,\y-0.32) rectangle (\a,\y+0.32) node[midway,font=\footnotesize] {training};
+  \ifnum\y=0
+    \path[fill=softyellow,draw=black!45,text=ink] (\a,\y-0.32) rectangle (\b,\y+0.32) node[midway,font=\footnotesize] {choices};
+    \path[fill=softgreen,draw=black!45,text=ink] (\b,\y-0.32) rectangle (\c,\y+0.32) node[midway,font=\footnotesize] {test};
+  \else
+    \path[fill=softgreen,draw=black!45,text=ink] (\a,\y-0.32) rectangle (\b,\y+0.32) node[midway,font=\footnotesize] {check};
+  \fi
+}
+\foreach \x/\l in {0.83/2019,1.83/2020,2.83/2021,3.83/2022,4.83/2023,5.83/2024,6.83/2025,7.83/2026} {
+  \draw[black!30] (\x,0.5) -- (\x,-3.45); \node[lab] at (\x,-3.75) {\l};}
+\end{tikzpicture}
+\end{center}
+
+Training always lies before testing. Settings, stopping points, the alert threshold and the risk-level limits were chosen on 2024. The test year 2025 was never used for a choice.
+The three folds repeat the training on shorter periods and show whether a result holds in other years.
+
+\noindent\begin{minipage}{\linewidth}
+\textbf{Measures.}\\[4pt]
+
+{\small
+\begin{tabularx}{\linewidth}{@{}P{2.2cm} L P{2.6cm}@{}}
+\toprule
+\textbf{Measure} & \textbf{Meaning} & \textbf{Without skill} \\
+\midrule
+PR-AUC & \textbf{main measure}: are the hours with a crash ranked above the others? Suited to rare events & the crash rate \\
+Lift & PR-AUC divided by the crash rate & 1 \\
+ROC-AUC & chance that a random crash hour scores higher than a random quiet hour & 0.5 \\
+Brier & mean squared error of the probability; lower is better & -- \\
+Precision, recall & how many alerts were right; how many crash hours got an alert (threshold with the best F1 on 2024) & -- \\
+Critical & observed crash rate in the top risk level & the crash rate \\
+\bottomrule
+\end{tabularx}}
+\end{minipage}
+
+%------------------------------------------------------------------
+\section{Results}
+
+Figure~\ref{fig:pr_auc} shows the main measure, the tables show all of them.
+
+\fig{pr_auc}{Test year 2025, all models and tasks. The four strongest models cannot be told apart by eye. PR-AUC values of different tasks must not be compared with
+each other, because the crash rate differs.}
+
+\newcommand{\res}[2]{\par\smallskip\noindent\begin{minipage}{\linewidth}\centering{\small\textbf{#1}}\\[3pt]\resizebox{\linewidth}{!}{\gen{#2}}\end{minipage}\par\medskip}
+\res{Any crash, next 1 h}{results_any_h1}
+\res{Any crash, next 3 h}{results_any_h3}
+\res{Injury crash, next 1 h}{results_injury_h1}
+\res{Injury crash, next 3 h}{results_injury_h3}
+
+{\footnotesize Folds: mean $\pm$ standard deviation over 2022, 2023 and 2024. The prior gives every hour the same score, so it has no Critical level.}
+
+\fig{pr_curves}{Precision-recall curves on the test year. The curves of XGBoost and the three networks lie on top of each other over the whole range, so no other alert threshold
+would change the ranking.}
+
+\textbf{Reading the tables.}
+\begin{itemize}
+  \item A large part of the skill comes from \emph{where} and \emph{when}. The historical rate, a table of past rates per district, weekday and hour, already lifts any crash at 1 h from $0.383$ to $0.616$. XGBoost adds $0.015$.
+  \item Logistic regression does not beat that table. It cannot combine conditions, which XGBoost and the networks can.
+  \item Any crash at 3 h looks almost perfect ($0.899$), but the crash rate is already $0.696$. In lift, injury crashes at 1 h are predicted best ($1.88$ against $1.29$).
+\end{itemize}
+
+%------------------------------------------------------------------
+\section{Is the difference real?}
+
+One test year is a sample. To see how far the scores depend on it, we drew 53 weeks at random from the year 200 times, with repetition, and scored each model against XGBoost on
+the same weeks.
+
+\fig{gain}{Difference from XGBoost (blue line) with 95\,\% intervals. No model comes near the dashed line it would have to cross.}
+
+\begin{center}\footnotesize\setlength{\tabcolsep}{4pt}\gen{gain}\end{center}
+
+\begin{itemize}
+  \item \textbf{STGCN} leads by more than chance only for any crash at 1 h, where the interval just excludes zero. The lead is a fourteenth of the required gain.
+  \item \textbf{T-GCN} cannot be told apart from XGBoost.
+  \item \textbf{LSTM} is behind on every task, slightly but reliably.
+\end{itemize}
+
+\fig{years}{The same difference in each year. STGCN leads every year for any crash at 1 h, but trails in the earlier years on the injury tasks. Differences stay below
+0.004 everywhere.}
+
+Networks also depend on their random start. Three starts for any crash at 1 h give the same order each time:
+
+\begin{center}\small\gen{seeds}\end{center}
+
+%------------------------------------------------------------------
+\section{Training, tuning and cost}
+
+All settings were chosen on 2024 for any crash at 1 h and then used for all tasks. XGBoost got 30 automatic trials (best validation PR-AUC 0.6339, on fewer training years). For the
+networks, one setting was changed at a time. The settings of one network differ by $0.0023$ at most, so a longer search would hardly change the picture.
+
+\begin{center}\small\gen{search}\\[2pt]{\footnotesize Lowest and highest PR-AUC on the validation year.}\end{center}
+
+\fig{learning}{Progress of the networks on the validation year. The dot marks the epoch that was kept. All runs stopped on their own because nothing improved any more.
+XGBoost's final score is shown for comparison.}
+
+\fig{cost}{Cost for any crash at 1 h. Training times are from the comparison runs in the cloud (4 cores): XGBoost and logistic regression could use all
+cores, the networks had one core each. On one core XGBoost needed about 140 s. Request times were measured on the project laptop with one thread; at 2 to 3 ms they do not
+separate the models.}
+
+%------------------------------------------------------------------
+\section{The defect in T-GCN's published code}
+
+T-GCN is the deep model the design document put first, so a fault in it matters. While checking for \texttt{models\_explained.pdf} how far each network can see, we found that the authors' PyTorch
+code mixes up the gates of the districts: nearly every district is steered by gate values computed for another one. All T-GCN results above were made with this code.
+
+We corrected the split and trained T-GCN again on all four tasks, with the same settings and the same random start:
+
+\begin{center}\small\gen{gates}\end{center}
+
+The correction changes the score by at most $0.0006$. T-GCN stays level with XGBoost, and \textbf{the decision does not change}. The program keeps the published code as default;
+\code{gates="district"} switches the correction on.
+
+
+%------------------------------------------------------------------
+\section{Where the models are right and wrong}
+
+\fig{hours}{Left: XGBoost is best in the afternoon rush, when crashes are frequent. Its lead over the table of past rates is similar all day. Right: STGCN is slightly better at night and in the morning, XGBoost
+in the evening. One hour has only 8,030 test rows, so single peaks may be chance.}
+
+\fig{map_scores}{Left: score per district. Quiet districts such as 5 and 15 score lower mostly because their crash rate is lower. Right: STGCN is better in the south, XGBoost in 16, 18 and 24. All
+differences are at most 0.01.}
+
+\begin{center}\small\gen{conditions}\end{center}
+
+Weekends are harder than weekdays for every model: the crash rate is almost the same, but the score is $0.09$ lower, probably because weekends lack the sharp rush hours. Rain and snow do not
+hurt the ranking.
+
+\fig{months}{XGBoost per month of 2025. The score does not decay, although the training data end in December 2023. The seasonal wave follows the crash rate.}
+
+%------------------------------------------------------------------
+\section{Can the probabilities be trusted?}
+
+\fig{reliability}{Predicted against observed rate, in ten equally large groups. On the dashed line, a predicted 30\,\% means a crash in 30\,\% of the cases.}
+
+Figure~\ref{fig:reliability} compares the predicted probabilities with what happened. For any crash, all models are close to the line. For injury crashes they predict slightly too little (XGBoost by about one percentage point at 1 h and two at 3 h), because injury crashes were more frequent in
+2025 than in the training years. The order of the districts is not affected.
+
+\textbf{Risk levels.} The limits were set on 2024 so that 10\,\% of all district-hours are Critical, 20\,\% High, 30\,\% Medium and 40\,\% Low, and then frozen. In 2025 the shares stayed within one and a half
+percentage points of that. Figure~\ref{fig:levels} shows what happened in each level.
+
+\fig{levels}{Observed crash rate per risk level of the selected model on the test year. Dashed: average rate.}
+
+\begin{center}\small\resizebox{0.95\linewidth}{!}{\gen{levels}}\end{center}
+
+The table is the confusion matrix of the levels. Critical does not mean ``certain'', and for injuries it is still only one hour in five. It means that the risk is about twice the average.
+
+%------------------------------------------------------------------
+\section{What the selected model relies on}
+
+\fig{importance}{The ten most important features per task. The time of day dominates, followed by the crash level of the last week.}
+
+Figure~\ref{fig:importance} shows what the model uses. It does not show what it needs, so we trained it again without one group of features at a time (Figure~\ref{fig:ablation}).
+
+\fig{ablation}{Change in test PR-AUC when a group is left out, with 95\,\% intervals from the weekly resampling of section 4.}
+
+\begin{center}\small\gen{ablation}\\[2pt]{\footnotesize * the interval does not contain zero.}\end{center}
+
+\begin{itemize}
+  \item \textbf{The calendar matters most.} Even without it the loss is small, because typical speeds and typical taxi demand also tell the time.
+  \item \textbf{Roads} help a little on all four tasks, \textbf{weather} on three.
+  \item \textbf{Traffic makes no measurable difference} on any task. The end of the city's traffic feed is therefore no loss, as long as the model is trained without it.
+  \item \textbf{Recent crashes} matter only for any crash at 1 h, and there by $0.0012$. How dangerous a district is hardly changes from day to day, and the other features already describe it.
+\end{itemize}
+
+The groups overlap: when one is missing, others take over part of its work. The losses therefore do not add up.
+
+
+%------------------------------------------------------------------
+\section{When live data is late or missing}
+
+So far every number was known at the start of the hour. In live use this is not true:
+
+\begin{itemize}
+  \item \textbf{Crash reports} come late. In the city's file of 4 November 2026 the last two days were incomplete (187 crashes on 2 November, about 320 on a normal day).
+  \item \textbf{Traffic speeds} have not been published since 30 April 2026.
+  \item \textbf{Taxi trips} are published in batches. The newest version on 26 November 2026 was two weeks old.
+\end{itemize}
+
+We scored the test year again as if a source had been late all year. The ordinary model accepts missing values, but it rarely or never saw them in training (Figure~\ref{fig:outage}).
+
+\fig{outage}{Loss in ranking when a source is late or missing. ``Live model'' is a second XGBoost that only reads what is known in time.}
+
+The ranking suffers little, except for injury crashes without weather. \textbf{The probabilities and risk levels suffer more} (Figure~\ref{fig:outage_level}).
+
+\fig{outage_level}{Any crash, next hour. With late crash reports, the ordinary model predicts far too much risk and marks a quarter of all hours as Critical. The live model does not.}
+
+\noindent\begin{minipage}{\linewidth}\centering\small\gen{outage}\\[2pt]{\footnotesize Average predicted probability / share of hours rated Critical.}\end{minipage}
+
+\textbf{The live models.} So we trained a second set for live use, with the same settings and years. It has 40 features instead of 51:
+
+\begin{itemize}
+  \item \textbf{Left out:} crash counts of the last 24 hours, recent taxi pickups, current traffic speeds.
+  \item \textbf{Three days old:} the 7-day crash means.
+  \item \textbf{Unchanged:} calendar, roads, weather, typical speeds and typical taxi demand, and the crash count of the same hour a week ago.
+\end{itemize}
+
+\noindent\begin{minipage}{\linewidth}\centering\small\gen{live}\\[2pt]{\footnotesize Left value: ordinary model with all data on time. ``live'': live model. Critical: crash rate in the hours rated Critical.}\end{minipage}
+
+Compared with perfect data, the live models lose $0.0032$ for any crash at 1 h and $0.0008$ at 3 h. For injury crashes the loss is too small to measure. They rate 9 to 10\,\% of the hours Critical, and a crash is as frequent in
+these hours as with the ordinary models. They also stay clearly above the table of past rates ($0.6276$ against $0.6161$ for any crash at 1 h).
+
+The rule of section 1 was applied with all data on time. The networks were not trained on late data, so their ranking under these conditions is unknown.
+
+\begin{notebox}{Which model for what}
+\textbf{The API must use the models with the ending \texttt{\_live}.} The two sets cannot be mixed up: each refuses the rows of the other, because the column names differ. Weather is still the observed value;
+a forecast will cost some accuracy, which we could not measure without old forecasts.
+\end{notebox}
+
+
+%------------------------------------------------------------------
+\section{The stored models}
+
+Every stored model is exactly the evaluated one: trained on 2018 to 2023, stopped on 2024, measured on 2025. Trained again on the laptop, the ordinary models reproduced the test scores of the
+cloud runs to the last digit. After saving and loading, all eight give identical predictions.
+
+\begin{center}\resizebox{\linewidth}{!}{\gen{stored}}\end{center}
+
+{\footnotesize ``Medium from'' to ``Critical from'' are the frozen limits of the risk levels; ``Alert from'' is the threshold with the best F1 on 2024.}
+
+\begin{itemize}
+  \item \texttt{trained\_models/<name>/model.ubj}: the trees, in XGBoost's own format.
+  \item \texttt{trained\_models/<name>/card.json}: feature list, settings, thresholds, scores, version of the feature table, checksums.
+  \item The same models are registered in the local MLflow registry as \texttt{accident-risk-<name>} with the alias \texttt{production}.
+\end{itemize}
+
+\begin{algo}{Use from Python}
+\code{from accident\_risk.features import live\_features}\\
+\code{from accident\_risk.harness.store import load\_model}\\
+\code{model = load\_model("trained\_models/xgboost\_any\_h1\_live")}\\
+\code{model.predict(live\_features(rows, 72))\ \ \# columns p, level, alert}
+\end{algo}
+
+\fig{risk_map}{The ordinary model (any crash, 1 h) at three hours of an ordinary week. Circles mark districts where a crash happened in that hour.}
+
+%------------------------------------------------------------------
+\section{Do the upstream models work at all?}
+
+A network that loses could simply be broken. So each published network was first trained on the data of its own paper.
+
+{\small
+\begin{tabularx}{\linewidth}{@{}l L r r r@{}}
+\toprule
+\textbf{Model} & \textbf{Data and measure} & \textbf{Here} & \textbf{Published} & \textbf{Naive forecast} \\
+\midrule
+T-GCN & SZ-taxi, 15 min, RMSE & 4.081 & 3.916 & 5.260 \\
+STGCN & PeMSD7-M, 15 min, RMSE & 4.127 & 4.04 & 4.620 \\
+GSNet & Chicago grid, 1 h, RMSE & 11.170 & 10.599 / 11.373 & -- \\
+\bottomrule
+\end{tabularx}}
+
+T-GCN and STGCN are 2 to 4\,\% worse in RMSE than published and clearly beat the naive forecast (the last value repeated). T-GCN ran only 600 of 3,000 epochs. GSNet lies between two published
+values. It predicts a 20\,$\times$\,20 grid, not districts, so it cannot take part in the comparison. The published values of T-GCN and GSNet were taken from search excerpts and
+\textbf{still have to be checked against the papers}.
+
+%------------------------------------------------------------------
+\section{Limitations}
+
+\begin{itemize}
+  \item \textbf{One city, one test year.} The result ``XGBoost is enough'' holds for 22 districts with these features. With many more regions, or for Tehran, the comparison has to be repeated.
+  \item \textbf{The scores assume perfect live data}: the observed weather instead of a forecast, and every report on time (section 10). Live scores will be lower.
+  \item \textbf{Unequal search effort.} XGBoost had 30 trials, each network 8 or 9. The flat results in section 5 suggest that this did not decide the outcome.
+  \item \textbf{Fold 3 is slightly optimistic} for all tuned models, because they were tuned on the same year (2024).
+  \item \textbf{Random starts} were repeated for one of four tasks only.
+\end{itemize}
+
+\section{How to repeat it}
+
+{\small
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+\toprule
+\code{accident-risk harness run -m xgboost -m stgcn \dots\ -{}-folds} & train and test models (section 3) \\
+\code{accident-risk harness compare} & intervals (section 4) \\
+\code{accident-risk select rule} & apply the rule (section 1) \\
+\code{accident-risk select train [-{}-live]} & train and store the models (sections 10, 11) \\
+\code{accident-risk select gates | ablate | outage | cost} & sections 5, 6, 9 and 10 \\
+\code{accident-risk select report} & all figures and tables of this document \\
+\bottomrule
+\end{tabularx}}
+\end{document}

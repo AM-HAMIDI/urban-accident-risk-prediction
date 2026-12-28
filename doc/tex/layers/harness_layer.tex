@@ -1,0 +1,251 @@
+\input{../style}
+\begin{document}
+\sloppy
+\doctitle{Feature Layer and Test Harness}{From five clean sources to one table, and one fair test for every model}{Phases P4 and P5}
+
+\section{Scope}
+
+The harness is the common test bench that every model goes through: the same rows, the same chronological split, the same metrics and the same risk levels. It can only test models on the \textbf{district $\times$ hour dataset}, and that dataset is built by the feature layer (P4). So this document covers both layers:
+
+\begin{enumerate}
+\item \textbf{Feature layer (P4).} It aligns the five clean sources to the 22 police districts and builds one versioned feature table with targets (\texttt{dataset/\allowbreak features/\allowbreak district\_\allowbreak hour.\allowbreak parquet}).
+\item \textbf{Test harness (P5).} It contains the chronological split with rolling-origin folds, the adapter interface and registry, the single evaluator, experiment tracking (MLflow) and the comparison report. It is validated with three reference models that only count rates.
+\end{enumerate}
+
+The learned models (logistic regression, XGBoost, LSTM, T-GCN, STGCN) are described in \texttt{models\_\allowbreak layer.\allowbreak pdf}. Each one is just another adapter.
+
+
+\section{Feature layer (P4)}
+
+\subsection{\texorpdfstring{Spatial alignment (\texttt{src/\allowbreak accident\_\allowbreak risk/\allowbreak align.\allowbreak py})}{Spatial alignment (src/accident\_risk/align.py)}}
+
+All areas and distances are computed in UTM 16N (EPSG:26916, metres).
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}>{\hsize=0.45\hsize\raggedright\arraybackslash}X>{\hsize=1.50\hsize\raggedright\arraybackslash}X>{\hsize=1.05\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Source} & \textbf{Method} & \textbf{Result} \\
+\midrule\endhead
+Crashes $\rightarrow$ district & point-in-polygon with beat cross-check (already done in the clean layer) & 99.99\,\% of crashes assigned \\
+Crashes $\rightarrow$ road segment & nearest OSM edge within 100 m (\texttt{sjoin\_\allowbreak nearest}) & 997,821 snapped, median distance 10.9 m; 4,558 (0.45\,\%) farther than 100 m are left unmatched \\
+Traffic Tracker regions $\rightarrow$ districts & area-weighted overlap: district speed = $\Sigma$r wrd $\cdot$ speedr, where wrd is the share of the district's covered area that lies in region r & 93 region--district pairs; all 22 districts covered \\
+Taxi community areas $\rightarrow$ districts & area-weighted split: pickupsd = $\Sigma$a pickupsa $\cdot$ area(a $\cap$ d) / area(a) & 154 area--district pairs; 2 areas are partly outside the districts ($\geq$ 95.5\,\% inside) \\
+Road network $\rightarrow$ districts & edges clipped to the district polygons; km per road class, density, intersections (nodes with $\geq$ 3 streets) & 10,442 km of road inside the 22 districts \\
+\bottomrule
+\end{xltabular}}
+
+\subsection{\texorpdfstring{The district $\times$ hour table (\texttt{src/\allowbreak accident\_\allowbreak risk/\allowbreak features.\allowbreak py})}{The district $\times$ hour table (src/accident\_risk/features.py)}}
+
+\begin{itemize}
+\item \textbf{Grid.} 22 districts $\times$ 76,059 hours, from 2018-03-01 00:00 local time to the last crash hour (2026-11-03): \textbf{1,673,298 rows}. Rows are ordered by (hour, district), so one period reshapes directly into the \texttt{{[}T\ $\times$\ 22\ $\times$\ F{]}} tensor that graph models need.
+\item \textbf{Timing convention.} A row is the hour bin that starts at \texttt{hour\_\allowbreak utc\ =\allowbreak \ t}, and the prediction is made at the start of that bin. Every feature may use only information available at \texttt{t}:
+\end{itemize}
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}l>{\hsize=1.60\hsize\raggedright\arraybackslash}X>{\hsize=0.40\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Group} & \textbf{Features (51 in total)} & \textbf{Time used} \\
+\midrule\endhead
+calendar (10) & local hour, weekday, month, weekend, US federal holiday, weekday rush hour (07--10, 16--19), sin/cos of hour and weekday & t \\
+history (7) & crashes in bin t$-$1, t$-$24, t$-$168; crashes in the past 24 h; mean per hour over 7 days; injury crashes in the past 24 h and over 7 days & strictly before t \\
+neighbours (2) & crashes in the bordering districts (shared border \textgreater{} 50 m) over the past 24 h and 7 days & strictly before t \\
+road (11) & area, km of motorway / primary / secondary / tertiary / residential / other, total km, density, major-road share, intersection density & static \\
+traffic (5) & district speed in bin t$-$1, typical speed (profile), speed drop = typical $-$ current, imputed share, availability flag & t$-$1 \\
+taxi (3) & district pickups in bin t$-$1, pickups over the past 24 h, typical pickups (profile) & t$-$1 \\
+weather (13) & ERA5 temperature, humidity, precipitation, rain, snowfall, snow depth, wind, gusts, cloud cover, WMO code; precipitation of t$-$2\ldots t; wet flag; imputed flag & t (used as a forecast) \\
+\bottomrule
+\end{xltabular}}
+
+\begin{itemize}
+\item \textbf{Profiles.} ``Typical'' speed and pickups are the median per district, local hour and weekday, computed only from data up to \textbf{2021-12-31} (\texttt{features.\allowbreak profile\_\allowbreak until}). That is the end of the training window of the first rolling fold, so no profile contains validation or test years. Imputed traffic hours are excluded from the speed profile.
+\item \textbf{Missing values are kept, not invented.} Traffic is missing where the tracker has no data: before 2018-03-09 and after 2026-04-30 (6.2\,\% of rows, flagged by \texttt{traffic\_\allowbreak available\ =\allowbreak \ 0}). Taxi is missing during feed outages and after 2026-11-01 (0.1\,\%). Models must handle missing values, either natively (XGBoost) or with the train-only imputer (section 3.3).
+\end{itemize}
+
+\subsection{Targets}
+
+\texttt{y\_\allowbreak \textless{}target\textgreater{}\_\allowbreak h\textless{}h\textgreater{}} = 1 if at least one crash (\texttt{any}) or injury crash (\texttt{injury}) happens in the district during bins t \ldots{} t+h$-$1, i.e. in the next h hours. The value is null when that window runs past the end of the data. The counts of bin t (\texttt{n\_any}, \texttt{n\_injury}) are labels and are never used as features.
+
+\begin{center}\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Target} & \textbf{1 h} & \textbf{3 h} & \textbf{24 h} \\
+\midrule
+any crash, positive share & 38.5\,\% & 70.0\,\% & \textbf{99.95\,\%} \\
+injury crash, positive share & 8.2\,\% & 21.9\,\% & 83.7\,\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Finding: \texttt{y\_any\_h24} is degenerate.} At district level, Chicago has at least one crash in almost every 24-hour window, so this target carries no usable signal. \texttt{y\_\allowbreak injury\_\allowbreak h24} is also very imbalanced in the other direction. The informative targets are \textbf{any crash at 1 h and 3 h} and \textbf{injury crash at 1 h and 3 h}. The 24 h horizon was therefore dropped in model selection.
+
+\subsection{Feature checks and leakage tests}
+
+\texttt{accident-risk\ features} rebuilds the table and runs these checks (all pass):
+
+\begin{itemize}
+\item unique (district, hour), complete 22 $\times$ hour grid, ordered by (hour, district);
+\item calendar, history, neighbour, road and weather features complete;
+\item no label or target among the features;
+\item \texttt{crash\_lag1} equals the previous hour's count in every district;
+\item \texttt{y\_any\_h1} = (crash in the current bin); a longer horizon is never lower than a shorter one; an injury target implies the any-crash target;
+\item a target is null only in its last h$-$1 hours.
+\end{itemize}
+
+Unit tests (\texttt{test/\allowbreak test\_\allowbreak features.\allowbreak py}) check every feature against its definition on a synthetic city. The \textbf{leakage test} changes crashes and traffic after a time T and asserts that \textbf{no feature} of any row at or before T changes, while the targets just before T do change. A second test asserts that the profiles ignore data after \texttt{profile\_\allowbreak until}.
+
+
+\section{\texorpdfstring{Test harness (P5), \texttt{src/\allowbreak accident\_\allowbreak risk/\allowbreak harness/\allowbreak }}{Test harness (P5), src/accident\_risk/harness/}}
+
+\subsection{\texorpdfstring{Chronological split (\texttt{split.py})}{Chronological split (split.py)}}
+
+\begin{center}\small
+\begin{tabular}{@{}llr@{}}
+\toprule
+\textbf{Period} & \textbf{Local dates} & \textbf{Rows (h = 1)} \\
+\midrule
+train & 2018-03-01 -- 2023-12-31 & 1,125,696 \\
+validation & 2024-01-01 -- 2024-12-31 & 193,248 \\
+test & 2025-01-01 -- 2025-12-31 & 192,720 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Purge.} A row belongs to a period only if its whole target window {[}t, t+h) lies inside the period. This leaves a gap of h hours between periods, so no training label looks into validation and no validation label looks into test. For h = 24, 23 hours $\times$ 22 districts are removed at each boundary. Periods are local calendar dates and are converted to UTC with DST handled correctly.
+
+\textbf{Rolling-origin folds.} There are three folds with an expanding training window and one validation year each: train $\rightarrow$ 2021 / validate 2022, train $\rightarrow$ 2022 / validate 2023, and train $\rightarrow$ 2023 / validate 2024. They show whether a model is stable across years. Data from 2026 is not used by the harness; it stays for live checks of the API.
+
+\subsection{\texorpdfstring{Adapter interface and registry (\texttt{adapters.py})}{Adapter interface and registry (adapters.py)}}
+
+Every model is connected through a thin adapter:
+
+\begin{Verbatim}[fontsize=\footnotesize,frame=leftline,framesep=6pt,rulecolor=\color{accent}]
+@register
+class MyModel(ModelAdapter):
+    name = "my_model"
+    def fit(self, X, y, X_val=None, y_val=None): ...   # X: meta + calendar + self.features
+        return self
+    def predict_proba(self, X): ...                    # P(crash in the next h hours), shape (n,)
+\end{Verbatim}
+
+\begin{itemize}
+\item \texttt{X} is the feature frame in (hour, district) order, and \texttt{y} is a 0/1 array. Validation data is passed to \texttt{fit} only for early stopping; the harness never trains on it.
+\item Anything fitted on data, such as scalers, imputers or encoders, must be fitted inside \texttt{fit} on training rows only. \texttt{TrainOnlyPreprocessor} does median imputation and standardisation that way; a test proves the statistics come from the training rows.
+\item \texttt{make\_\allowbreak adapter(name,\allowbreak \ features,\allowbreak \ **params)} builds a model from the registry, and \texttt{accident-risk\ harness\ models} lists them.
+\end{itemize}
+
+\subsection{Reference models}
+
+These three models only count rates. They set the floor that every learned model must beat.
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}l>{\hsize=1.00\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Model} & \textbf{Prediction} \\
+\midrule\endhead
+\texttt{prior} & the constant training base rate, i.e. no information \\
+\texttt{district\_\allowbreak rate} & the training rate of the district \\
+\texttt{historical\_\allowbreak rate} & the training rate of (district, weekday, local hour), shrunk towards the district rate: (positives + m $\cdot$ district rate) / (n + m), with m = 20 \\
+\bottomrule
+\end{xltabular}}
+
+\subsection{\texorpdfstring{The single evaluator (\texttt{evaluate.py})}{The single evaluator (evaluate.py)}}
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}>{\hsize=0.39\hsize\raggedright\arraybackslash}X>{\hsize=1.61\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Output} & \textbf{Definition} \\
+\midrule\endhead
+\textbf{PR-AUC} (primary) & average precision on the test year; \emph{lift} = PR-AUC / base rate, where 1.0 means no skill \\
+ROC-AUC, Brier, log loss & ranking quality and calibration \\
+Precision, Recall, F1 & at one threshold: the threshold that maximises F1 on \textbf{validation}, applied unchanged to test \\
+Risk levels & cuts at the validation quantiles so that the top 10\,\% of validation district-hours are Critical, the next 20\,\% High and the next 30\,\% Medium (the rest Low). The cuts are then \textbf{frozen} and applied to test. Each level is reported as rows, crashes, observed crash rate, lift and share of all crashes captured. Tied predictions stay in the lower level, so a constant model gives ``all Low'', never ``all Critical''. \\
+Error analysis & the same metrics per district, local hour, weekday / weekend and wet / dry weather \\
+Stability & PR-AUC mean $\pm$ std over the three rolling folds \\
+Cost & fit time and prediction time per 1,000 rows \\
+\bottomrule
+\end{xltabular}}
+
+\subsection{\texorpdfstring{Tracking and reports (\texttt{tracking.py}, \texttt{runner.py}, \texttt{report.py})}{Tracking and reports (tracking.py, runner.py, report.py)}}
+
+\begin{itemize}
+\item \texttt{run\_\allowbreak experiment} performs one complete run: load features $\rightarrow$ split and purge $\rightarrow$ fit $\rightarrow$ predict validation and test $\rightarrow$ evaluate $\rightarrow$ log. It can also drop one feature group at a time (\texttt{drop\_groups}), which the ablation uses.
+\item \textbf{Local run directory.} Every run writes \texttt{reports/\allowbreak harness/\allowbreak runs/\allowbreak \textless{}run\_\allowbreak id\textgreater{}/\allowbreak } with the params, summary, risk-level tables, error breakdown, PR curve and folds. These files are readable without any server.
+\item \textbf{MLflow.} The same params, metrics and files are logged to MLflow, with a SQLite store in \texttt{mlruns/}. Browse them with \texttt{mlflow\ ui\ -\/\allowbreak -backend-store-uri\ sqlite:/\allowbreak /\allowbreak /\allowbreak mlruns/\allowbreak mlflow.\allowbreak db}. If MLflow is unavailable, logging falls back to the local run directory only.
+\item \textbf{Comparison report.} \texttt{accident-risk\ harness\ report} writes \texttt{reports/\allowbreak harness/\allowbreak comparison.\allowbreak md} and \texttt{comparison.\allowbreak csv} (the latest run per model, target and horizon). For each target and horizon it also draws the test PR curves of all models, the crash rate per frozen risk level, and the PR-AUC per district.
+\end{itemize}
+
+\subsection{Support for the learned models}
+
+\begin{itemize}
+\item \textbf{Hooks for deep models.} An adapter with \texttt{lookback\ \textgreater{}\ 0} gets the feature rows just before each period (\texttt{set\_history}, no labels). An adapter with \texttt{needs\_graph} gets the district adjacency (\texttt{set\_graph}). \texttt{tables} lets a model log extra tables, such as SHAP importance.
+\item \textbf{Reliability.} Every run writes \texttt{calibration\_\allowbreak test.\allowbreak csv}: mean prediction against observed crash rate in ten bins. The report draws one figure per target and horizon.
+\item \textbf{Significance.} \texttt{accident-risk\ harness\ compare\ -r\ xgboost} compares every model with a reference model on the test year. It draws whole weeks with replacement, scores both models on the same weeks, and gives a 95\,\% interval for the PR-AUC difference. It needs \texttt{predictions\_\allowbreak test.\allowbreak parquet} of both runs, which is not in git, so the runs must be made on the same machine.
+\item \textbf{Parameters} can be set per model in \texttt{config.\allowbreak yaml:\ harness.\allowbreak model\_\allowbreak params}.
+\end{itemize}
+
+
+\section{Reference results (test year 2025)}
+
+\begin{center}\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Target} & \textbf{Base rate} & \textbf{\texttt{prior}} & \textbf{\texttt{district\_\allowbreak rate}} & \textbf{\texttt{historical\_\allowbreak rate}} & \textbf{\texttt{historical\_\allowbreak rate} folds} \\
+\midrule
+any crash, 1 h & 0.383 & 0.383 & 0.471 & \textbf{0.616} & 0.615 $\pm$ 0.007 \\
+any crash, 3 h & 0.696 & 0.696 & 0.773 & \textbf{0.892} & 0.893 $\pm$ 0.003 \\
+injury crash, 1 h & 0.087 & 0.087 & 0.113 & \textbf{0.151} & 0.144 $\pm$ 0.012 \\
+injury crash, 3 h & 0.230 & 0.230 & 0.292 & \textbf{0.373} & 0.359 $\pm$ 0.021 \\
+any crash, 24 h & 0.9998 & 0.9998 & 1.000 & 1.000 & degenerate target \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The table shows test PR-AUC. Full metrics are in \texttt{reports/\allowbreak harness/\allowbreak comparison.\allowbreak md}.
+
+\textbf{Reading the results:}
+
+\begin{itemize}
+\item \texttt{prior} scores exactly the base rate, which confirms that the evaluator has no bias.
+\item The spatial and temporal pattern alone, captured by \texttt{historical\_\allowbreak rate}, already gives a \textbf{lift of 1.6--1.75} at 1 h. For any crash at 1 h, the frozen Critical level (10\,\% of district-hours) has an observed crash rate of 72\,\% against 38\,\% on average (lift 1.88), and Low has 19\,\%.
+\item The fold scores are close to the test scores, so these rates are stable from year to year.
+\item \textbf{This is the floor.} A learned model has to beat \texttt{historical\_\allowbreak rate}, not \texttt{prior}.
+\end{itemize}
+
+
+\section{Tests}
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}>{\hsize=0.42\hsize\raggedright\arraybackslash}X>{\hsize=1.58\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{File} & \textbf{What it proves} \\
+\midrule\endhead
+\texttt{test/\allowbreak test\_\allowbreak align.\allowbreak py} & overlap weights (split, normalisation, lost surface), road clipping and intersections, crash snapping within the maximum distance \\
+\texttt{test/\allowbreak test\_\allowbreak features.\allowbreak py} & lag / past-window / future-window semantics, values against definitions, \textbf{no leakage from the future}, profiles limited to \texttt{profile\_\allowbreak until}, checks on the real table \\
+\texttt{test/\allowbreak test\_\allowbreak harness\_\allowbreak split.\allowbreak py} & periods disjoint, target window inside the period, h-hour gap, local midnight boundaries, overlapping periods rejected, configured splits valid \\
+\texttt{test/\allowbreak test\_\allowbreak harness\_\allowbreak adapters.\allowbreak py} & registry, adapter contract, historical rate learns the structure and falls back, preprocessor uses training statistics only \\
+\texttt{test/\allowbreak test\_\allowbreak harness\_\allowbreak evaluate.\allowbreak py} & metrics against definitions and scikit-learn, optimal F1 threshold, risk-level shares, constant model $\rightarrow$ Low, level table, breakdowns, frozen threshold and cuts, PR points \\
+\texttt{test/\allowbreak test\_\allowbreak harness\_\allowbreak runner.\allowbreak py} & end-to-end run on a synthetic table: run directory complete, threshold taken from validation, folds, feature-group drop, MLflow logging, comparison report \\
+\bottomrule
+\end{xltabular}}
+
+
+\section{Limitations}
+
+\begin{itemize}
+\item \textbf{Weather is a perfect forecast in training:} the ERA5 value of hour t. The API uses a forecast service. Its analysis of past hours gives almost the same scores (\texttt{api\_\allowbreak layer.\allowbreak pdf}), but the error of a forecast made days ahead was not measured.
+\item \textbf{Traffic after 2026-04-30} is missing upstream. This does not affect training or testing (2018 to 2025). The live models do not use current speeds (\texttt{selection\_\allowbreak layer.\allowbreak pdf}).
+\item \textbf{Holidays} are US federal holidays only. City events such as the marathon are not modelled.
+\item \textbf{Darkness, school holidays} and recent crashes per road class are not features.
+\end{itemize}
+
+\section{Reproducing}
+
+\begin{Verbatim}[fontsize=\footnotesize,frame=leftline,framesep=6pt,rulecolor=\color{accent}]
+accident-risk features                       # alignment + feature table + checks (about 1 min)
+accident-risk harness models                 # registered adapters
+accident-risk harness run -m prior -m district_rate -m historical_rate \
+    -t any -t injury -H 1 -H 3 -H 24 --folds  # about 45 s
+accident-risk harness report                 # reports/harness/comparison.md + figures
+pytest
+\end{Verbatim}
+\end{document}

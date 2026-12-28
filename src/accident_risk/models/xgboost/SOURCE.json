@@ -1,0 +1,26 @@
+{
+  "note": "The installed library executes; these files are its source at the tested release (the Python files are byte-identical to the installed ones). The C++ files are the parts our configuration uses: histogram tree builder, logistic objective, TreeSHAP.",
+  "sources": [
+    {
+      "repo": "dmlc/xgboost",
+      "commit": "e7af83f73036892b4f82b08f73efe06b3904e392",
+      "ref": "v3.5.0",
+      "license": "Apache-2.0",
+      "kind": "code",
+      "committed": true,
+      "dest": "upstream",
+      "strip": "",
+      "files": {
+        "LICENSE": "90c0ff9368463913b3dd7cb155578fdc78477adc",
+        "python-package/xgboost/callback.py": "cfd26d97bc366ae81415b190ff21a71be0ede983",
+        "python-package/xgboost/core.py": "c7c9f9a17a0ff5c3c8d20277ea82ac3b88dcd438",
+        "python-package/xgboost/sklearn.py": "b40807612563f20171dcdded8b36d70556f8069c",
+        "python-package/xgboost/training.py": "2d148db0b640aa3731065217e5cea9eaf018ea1e",
+        "src/objective/regression_obj.cu": "2c30e499dfd84563b3d7affb87f1e4ab47afd3fb",
+        "src/predictor/interpretability/shap.cc": "6b2226a249b30957f2d0f2eea9f17bafebe7d57f",
+        "src/predictor/interpretability/shap.h": "bea877375b935a9133884d5ccc1586237ac7b462",
+        "src/tree/updater_quantile_hist.cc": "3d5f8658be7d4b1f661413b1fc85bdfd71318fb6"
+      }
+    }
+  ]
+}

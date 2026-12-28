@@ -1,14 +1,30 @@
-dataset/
+dataset/*
+!dataset/.gitkeep
+
+# secrets and local settings, see .env.example
+.env
 # LaTeX build artefacts
-doc/*.aux
-doc/*.log
-doc/*.out
-doc/*.fls
-doc/*.fdb_latexmk
-doc/*.synctex.gz
+doc/**/*.aux
+doc/**/*.log
+doc/**/*.out
+doc/**/*.fls
+doc/**/*.fdb_latexmk
+doc/**/*.synctex.gz
 
 # Python
 .venv/
 __pycache__/
 *.egg-info/
 .pytest_cache/
+
+# experiment tracking (MLflow sqlite store + artifacts)
+mlruns/
+
+# GSNet has no licence: its code is fetched (accident-risk models fetch), never committed
+src/accident_risk/models/gsnet/upstream/
+
+# per-row test predictions of harness runs (input of `harness compare`)
+reports/harness/runs/*/predictions_test.parquet
+
+# per-row test predictions of the stored models (rebuild: accident-risk select train)
+reports/selection/*/predictions_test.parquet
